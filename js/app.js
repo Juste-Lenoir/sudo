@@ -15,6 +15,8 @@ import { terminalView } from './views/terminal.js';
 import { subnetView } from './views/subnet.js';
 import { carnetView, ficheView } from './views/carnet.js';
 import { memoView } from './views/memo.js';
+import { examenView } from './views/examen.js';
+import { incidentsView } from './views/incidents.js';
 import { dashboardView, hubView } from './views/dashboard.js';
 import { setup as setupReminders } from './notify.js';
 import { compteView } from './views/compte.js';
@@ -60,6 +62,8 @@ const ROUTES = [
   [/^carnet$/, carnetView, 'outils'],
   [/^fiche\/([\w-]+)$/, split(carnetView, ficheView, '#/fiche/'), 'outils'],
   [/^aide-memoire$/, memoView, 'outils'],
+  [/^examen\/([\w-]+)$/, examenView, 'ateliers'],
+  [/^incidents$/, incidentsView, 'outils'],
   [/^compte$/, compteView, 'reglages'],
   [/^rejoindre$/, rejoindreView, 'ateliers'],
   [/^reparer$/, reparerList, 'outils'],

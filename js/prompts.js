@@ -33,6 +33,7 @@ Réponds UNIQUEMENT avec un objet JSON valide :
   "domaine": "un parmi : ${DOMAINS.map(d => d.id).join(', ')}",
   "physique": false,
   "reformulation": "ce qu'il faut obtenir à la fin, en 2 phrases simples",
+  "en_clair": ${EN_CLAIR_SCHEMA},
   "a_clarifier": [{"point": "ce qui est flou ou erroné", "proposition": "interprétation ou choix raisonnable par défaut"}],
   "prerequis": ["matériel, logiciels, ISO, accès nécessaires"],
   "etapes": [{
@@ -120,6 +121,23 @@ Structure en Markdown :
 ## Problèmes rencontrés et solutions
 ## Ce que j'ai appris
 Ajoute un schéma mermaid si l'atelier s'y prête.`;
+}
+
+const EN_CLAIR_SCHEMA = `{
+    "histoire": "3 à 5 phrases très simples : ce que le formateur demande, comme si tu l'expliquais à quelqu'un qui n'y connaît rien, avec au moins une comparaison de la vie courante (ex. une VM = un ordinateur simulé dans ton ordinateur)",
+    "but": "ce que l'apprenant saura faire à la fin et à quoi ça sert dans un vrai travail, en 2 phrases",
+    "lexique": [{"terme": "terme technique ou sigle présent dans la consigne", "anglais": "terme anglais si utile, sinon vide", "definition": "1 phrase sans jargon"}]
+  }`;
+
+export function enClair(at, plusSimple) {
+  return `Explique cet atelier à un débutant complet qui ne comprend pas le jargon. Atelier : ${at.title}
+Consigne :
+"""
+${at.consigne?.text || ''}
+"""
+Étapes : ${(at.steps || []).map((s, i) => `${i + 1}. ${s.titre}`).join(' ; ')}
+${plusSimple ? "L'apprenant n'a PAS compris une première explication : fais encore plus simple, des phrases très courtes, plus de comparaisons concrètes, aucun mot technique sans l'expliquer.\n" : ''}Liste dans "lexique" TOUS les termes techniques et sigles de la consigne et des étapes (8 à 20), sans définir un mot par un autre mot technique.
+Réponds UNIQUEMENT avec un objet JSON valide au format : ${EN_CLAIR_SCHEMA}`;
 }
 
 export function expliquer(at) {

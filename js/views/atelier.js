@@ -2,7 +2,8 @@
 // Établi (plan + outils), Focus (une seule étape), Conversation (tout passe par l'assistant).
 import { get, put, del, uid, getProfile, logActivity } from '../store.js';
 import { chat } from '../ai.js';
-import { atelierSystem, hint, rapport, fiches, expliquer } from '../prompts.js';
+import { solutionHTML, recapHTML, addStepCard, ficheMd, printMd } from '../atelier-extra.js';
+import { atelierSystem, hint, rapport, fiches, expliquer, enClair } from '../prompts.js';
 import { mountChat, transcript, stripData } from '../chat.js';
 import { md } from '../md.js';
 import { askJSON } from '../ai.js';
@@ -100,6 +101,17 @@ export async function atelierView(v, id) {
     </div>`;
   }
 
+  function claireBox() {
+    const c = at.claire;
+    if (!c) return '';
+    const lex = (c.lexique || []).map(l => `<li><strong>${esc(l.terme)}</strong>${l.anglais ? ` <span class="muted">(${esc(l.anglais)})</span>` : ''} : ${esc(l.definition)}</li>`).join('');
+    return `<details class="card stack" data-claire ${at.claireSeen ? '' : 'open'}><summary style="cursor:pointer;font-weight:600">En clair</summary>
+      <p style="margin:8px 0 0">${esc(c.histoire)}</p>
+      ${c.but ? `<p class="small" style="margin:8px 0 0"><strong>Le but :</strong> ${esc(c.but)}</p>` : ''}
+      ${lex ? `<div class="small" style="margin-top:8px"><strong>Les mots à connaître</strong><ul style="margin:6px 0 0;padding-left:18px">${lex}</ul></div>` : ''}
+      <div class="row" style="margin-top:10px"><button class="btn sm" data-simpler>Je n'ai pas compris</button></div></details>`;
+  }
+
   function clarifyBox() {
     if (!at.clarifs.length) return '';
     return `<div class="clarify"><strong>À clarifier</strong><ul>${at.clarifs.map((c, i) => `<li>${esc(c.point)}${c.proposition ? ` <span class="muted">→ ${esc(c.reponse || c.proposition)}</span>` : ''} <button class="link" data-clar="${i}">${c.reponse ? 'modifier' : 'répondre'}</button></li>`).join('')}</ul></div>`;
@@ -119,6 +131,7 @@ export async function atelierView(v, id) {
         ${s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
         ${s.releves.length ? `<div class="grid2">${s.releves.map((r, j) => `<label class="field">${esc(r.champ)}<input class="input mono" data-rel="${i}:${j}" value="${esc(r.valeur)}" placeholder="à relever" autocomplete="off" spellcheck="false"></label>`).join('')}</div>` : ''}
         ${s.validation ? `<div class="small muted">Pour valider : ${esc(s.validation)}</div>` : ''}
+        ${s.done ? solutionHTML(s) : ''}
         ${assignBox(s, i)}
         <div class="row">
           <button class="btn ${s.done ? 'ghost' : 'primary'}" data-done="${i}">${s.done ? 'Rouvrir' : 'Étape terminée'}</button>
@@ -148,9 +161,11 @@ export async function atelierView(v, id) {
     return `${header()}
     <div class="workbench">
       <div class="stack">
+        ${claireBox()}
         ${at.analysis?.reformulation ? `<div class="card small">${esc(at.analysis.reformulation)}</div>` : ''}
         ${clarifyBox()}
         <div class="steps" data-steps>${at.steps.map((s, i) => stepCard(s, i, i === openStep)).join('')}</div>
+        ${recapHTML(at)}
         ${doneCount() === at.steps.length && at.steps.length ? `<a class="btn primary big block" href="#/verif/${at.id}">${icon('play')}Vérification par le formateur</a>` : `<a class="btn ghost block" href="#/verif/${at.id}">Vérification par le formateur</a>`}
       </div>
       <div class="tools">
@@ -222,6 +237,8 @@ export async function atelierView(v, id) {
       <div class="row"><button class="icon-btn" data-view="etabli" aria-label="Quitter le mode Focus">${icon('x')}</button>
         <div class="grow"><div class="small muted at-progress">${esc(at.title)} · étape ${i + 1} sur ${at.steps.length}</div>
         <div class="progress" style="margin-top:6px">${at.steps.map((x, j) => `<span class="${x.done ? 'd' : j === i ? 'c' : ''}"></span>`).join('')}</div></div></div>
+      ${i === 0 && !s.done ? claireBox() : ''}
+      ${all ? recapHTML(at) : ''}
       ${all ? `<div class="card stack celebrate"><h2>Toutes les étapes sont faites</h2><p class="muted">Le formateur va passer : vérifie que tu as compris.</p><a class="btn primary big" href="#/verif/${at.id}">Vérification</a></div>` : ''}
       <div>
         ${s.groupe ? `<div class="kicker">${esc(s.groupe)}</div>` : ''}
@@ -232,6 +249,7 @@ export async function atelierView(v, id) {
       ${s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
       ${s.releves.length ? `<div><div style="font-weight:600;margin-bottom:10px">Note ce que tu obtiens</div><div class="grid2">${s.releves.map((r, j) => `<label class="field">${esc(r.champ)}<input class="input mono" data-rel="${i}:${j}" value="${esc(r.valeur)}" placeholder="à relever" autocomplete="off" spellcheck="false"></label>`).join('')}</div><div class="small muted" style="margin-top:8px">ou envoie une photo de l'écran : l'assistant lit les valeurs pour toi.</div></div>` : ''}
       ${s.validation ? `<div class="small muted">Pour valider : ${esc(s.validation)}</div>` : ''}
+      ${s.done ? solutionHTML(s) : ''}
     </div>
     <div class="focus-bar"><div class="in">
       <div class="row3"><button class="btn hint" data-hint="${i}">${icon('bulb')}Indice</button><button class="btn" data-shot="${i}">${icon('camera')}Photo</button><button class="btn" data-stuck="${i}">Bloqué</button></div>
@@ -270,6 +288,7 @@ export async function atelierView(v, id) {
     if (at.view === 'focus' && s.done) { render(); return; }
     s.done = !s.done;
     if (s.done) s.faire.forEach(f => { f.done = true; });
+    if (s.done) { s.doneAt = Date.now(); if ((s.hint || 0) >= 2 || s.showCmd) addStepCard(at, s); } else delete s.doneAt;
     if (at.group) { if (s.done) { s.doneBy = await myName(at); s.doneAt = Date.now(); } else { delete s.doneBy; delete s.doneAt; } }
     openStep = s.done ? curIdx() : i;
     await save();
@@ -335,6 +354,49 @@ export async function atelierView(v, id) {
     paintIcons(out);
   }
 
+  function ficheSheet() {
+    const src = ficheMd(at);
+    const missing = !at.steps.some(s => s.explication) || !at.claire;
+    const sh = sheet(`<h2>Fiche de l'atelier</h2>
+      ${missing ? '<p class="small muted">Astuce : « Générer les explications des étapes » et « Expliquer l\'atelier simplement » (menu) rendent la fiche plus complète.</p>' : ''}
+      <div class="row" style="margin-bottom:12px"><button class="btn sm" data-f="copy">${icon('copy')}Copier</button><button class="btn sm" data-f="md">${icon('file')}.md</button><button class="btn sm" data-f="pdf">PDF</button><button class="btn sm" data-f="carnet">${icon('list')}Au carnet</button><button class="btn sm ghost" data-f="ia">Compléter avec l'IA</button></div>
+      <div class="md" data-fiche>${md(src)}</div>`);
+    sh.el.addEventListener('click', async e => {
+      const f = e.target.closest('[data-f]')?.dataset.f;
+      if (!f) return;
+      if (f === 'copy') copy(ficheMd(at));
+      if (f === 'md') download(slug(at.title) + '-fiche.md', ficheMd(at));
+      if (f === 'pdf') printMd('Fiche · ' + at.title, ficheMd(at));
+      if (f === 'carnet') {
+        const id = 'fiche-' + at.id;
+        await put('carnet', { id, createdAt: Date.now(), updatedAt: Date.now(), titre: 'Fiche · ' + at.title, domaine: at.domain, tags: ['atelier', 'fiche complète'], contenu: ficheMd(at).replace(/^# .*\n/, ''), source: at.id });
+        toast('Fiche ajoutée au carnet');
+      }
+      if (f === 'ia') {
+        toast('Écriture des compléments…');
+        try {
+          let acc = '';
+          await chat({ system: atelierSystem(prof, at), onDelta: d => { acc += d; }, messages: [{ role: 'user', text: `Pour refaire cet atelier seul plus tard, écris en Markdown court : 1) les erreurs courantes et comment les corriger, 2) les alternatives (interface graphique ou ligne de commande) quand elles existent, 3) trois questions pour vérifier que je comprends. Atelier : ${at.title}. Étapes : ${at.steps.map((s, i) => `${i + 1}. ${s.titre}`).join(' ; ')}` }], task: 'fast', onInfo: toast });
+          at.ficheExtra = acc.trim();
+          await save();
+          $('[data-fiche]', sh.el).innerHTML = md(ficheMd(at));
+        } catch (err) { toast(err.message, 5000); }
+      }
+    });
+  }
+
+  async function genClaire(plusSimple) {
+    toast('Écriture de l\'explication…');
+    try {
+      const r = await askJSON({ system: atelierSystem(prof, at), prompt: enClair(at, plusSimple), task: 'best', onInfo: toast });
+      if (!r.histoire) throw new Error('Réponse incomplète, réessaie.');
+      at.claire = r;
+      at.claireSeen = false;
+      await save();
+      render(true);
+    } catch (e) { toast(e.message, 5000); }
+  }
+
   async function genExplications() {
     toast('Écriture des explications…');
     try {
@@ -361,6 +423,10 @@ export async function atelierView(v, id) {
       <button class="item" data-a="verif">${icon('play')}<span class="grow">Vérification par le formateur</span></button>
       <button class="item" data-a="rapport">${icon('file')}<span class="grow">Compte rendu de TP</span></button>
       <button class="item" data-a="fiches">${icon('list')}<span class="grow">Créer des fiches pour le carnet</span></button>
+      <button class="item" data-a="fichefull">${icon('file')}<span class="grow">Fiche complète de l'atelier (pour le refaire)</span></button>
+      <button class="item" data-a="examen">${icon('play')}<span class="grow">Examen blanc chronométré</span></button>
+      <button class="item" data-a="incident">${icon('wrench')}<span class="grow">Noter un incident rencontré</span></button>
+      <button class="item" data-a="claire">${icon('bulb')}<span class="grow">${at.claire ? 'Réexpliquer l\'atelier plus simplement' : 'Expliquer l\'atelier simplement'}</span></button>
       <button class="item" data-a="explain">${icon('bulb')}<span class="grow">${at.steps.some(s => s.explication) ? 'Régénérer' : 'Générer'} les explications des étapes</span></button>
       <button class="item" data-a="groupe">${icon('chat')}<span class="grow">${at.group ? 'Groupe : membres et invitation' : 'Travailler en groupe'}</span></button>
       <button class="item" data-a="consigne">${icon('image')}<span class="grow">Revoir la consigne d'origine</span></button>
@@ -376,6 +442,10 @@ export async function atelierView(v, id) {
       if (a === 'groupe') groupSheet(at, () => render(true));
       if (a === 'fiches') genFiches();
       if (a === 'explain') genExplications();
+      if (a === 'claire') genClaire(!!at.claire);
+      if (a === 'fichefull') ficheSheet();
+      if (a === 'examen') location.hash = '#/examen/' + at.id;
+      if (a === 'incident') location.hash = '#/incidents?atelier=' + at.id;
       if (a === 'consigne') sheet(`<h2>Consigne d'origine</h2>${at.consigne.images?.map(u => `<img src="${esc(u)}" alt="" style="width:100%;border-radius:12px;margin-bottom:10px">`).join('') || ''}<pre class="mono small" style="white-space:pre-wrap">${esc(at.consigne.text || '')}</pre>`);
       if (a === 'rename') { const t = prompt('Nouveau nom', at.title); if (t) { at.title = t.trim(); await save(); render(); } }
       if (a === 'delete' && confirm('Supprimer définitivement cet atelier, son plan et ses échanges ?')) { await del('ateliers', at.id); location.hash = '#/ateliers'; }
@@ -410,10 +480,11 @@ export async function atelierView(v, id) {
     if (d.delnote) { if (!confirm('Supprimer cette note pour tout le groupe ?')) return; at.gnotes = at.gnotes.filter(n => n.id !== d.delnote); await save(); paintTools(); return; }
     if (d.grap !== undefined) return groupRapport(at, save);
     if (d.toggle) { const i = +d.toggle; openStep = openStep === i ? -1 : i; refreshSide(); if (tab === 'commandes') paintTools(); return; }
-    if (d.done) return markDone(+d.done);
+    if (d.simpler !== undefined) return genClaire(true);
+    if (d.done) { if (at.claire && !at.claireSeen) { at.claireSeen = true; } return markDone(+d.done); }
     if (d.hint) return askHint(+d.hint);
     if (d.shot) return shot(+d.shot);
-    if (d.stuck) { const i = +d.stuck; chatSheet(api => api.setText(`Je bloque sur l'étape ${i + 1} (« ${at.steps[i].titre} ») : `)); return; }
+    if (d.stuck) { const i = +d.stuck; addStepCard(at, at.steps[i]); chatSheet(api => api.setText(`Je bloque sur l'étape ${i + 1} (« ${at.steps[i].titre} ») : `)); return; }
     if (d.tab) { tab = d.tab; $$('[data-tab]', v).forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); }); paintTools(); return; }
     if (d.showcmd) { const s = at.steps[+d.showcmd]; s.showCmd = true; s.hint = Math.max(s.hint || 0, 2); await save(); paintTools(); return; }
     if (d.copy) return copy(d.copy);

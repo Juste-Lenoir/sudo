@@ -80,6 +80,7 @@ export async function hubView(v, which = 'reviser') {
       ${tile('#/reparer', 'wrench', 'Réparer', 'Appareils apportés : sécurité, diagnostic, résumé')}
       ${tile('#/terminal', 'terminal', 'Terminal simulé', 'Cisco, Linux, PowerShell, CMD, macOS')}
       ${tile('#/aide-memoire', 'file', 'Aide-mémoire', 'Commandes par domaine, copie en un geste')}
+      ${tile('#/incidents', 'wrench', 'Incidents', 'Problèmes rencontrés, causes et solutions')}
       ${tile('#/carnet', 'list', 'Carnet', `${fiches.length} fiche${fiches.length > 1 ? 's' : ''} technique${fiches.length > 1 ? 's' : ''}`)}
       ${tile('#/sous-reseaux?tab=calc', 'table', 'Calculatrice IPv4', 'Découpage binaire, hors ligne')}
     </div>`;

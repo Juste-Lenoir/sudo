@@ -2,6 +2,7 @@
 import { dbAll, getProfile, getStreak } from '../store.js';
 import { getAI, readyProviders } from '../ai.js';
 import { esc, icon, domainTag, paintIcons } from '../ui.js';
+import { DOMAINS } from '../domains.js';
 import { statusOf } from './verif.js';
 import { summary, ringsSVG, RINGS, RING_COLORS } from '../progress.js';
 import { context, planFor, getDone, dstr, daysBetween } from '../plan.js';
@@ -51,6 +52,10 @@ export async function homeView(v) {
           : `<p class="small muted" style="margin:0">${plan.tasks.length ? 'Révisions du jour terminées.' : 'Rien de prévu : fais un quiz ou ajoute une date d’examen.'}</p>`}
         <div class="row"><a class="btn sm" href="#/planning">Planning</a><a class="btn sm ghost" href="#/reviser">Tout réviser</a>${fiches.length ? `<a class="btn sm ghost" href="#/carnet">Carnet (${fiches.length})</a>` : ''}</div>
       </div>
+      ${(() => {
+        const rows = DOMAINS.map(d => { const L = ats.filter(a => a.domain === d.id && (a.steps || []).length); const t = L.reduce((n, a) => n + a.steps.length, 0); const f = L.reduce((n, a) => n + a.steps.filter(x => x.done).length, 0); return { d, n: L.length, t, f }; }).filter(r => r.n);
+        return rows.length ? `<div><div class="label">Parcours par thème</div><a class="card stack" href="#/ateliers" style="color:var(--text);gap:10px">${rows.map(r => `<div><div class="row small" style="flex-wrap:nowrap"><span class="dotc" style="--c:${r.d.color}"></span><span class="grow">${esc(r.d.name)} <span class="muted">· ${r.n} atelier${r.n > 1 ? 's' : ''}</span></span><span class="mono muted">${r.f}/${r.t}</span></div><div style="height:6px;border-radius:3px;background:var(--raised);margin-top:4px;overflow:hidden"><div style="height:100%;width:${Math.round(r.f / r.t * 100)}%;background:${r.d.color}"></div></div></div>`).join('')}</a></div>` : '';
+      })()}
       ${toCheck.length ? `<div><div class="label">Vérifications</div><div class="list">${toCheck.slice(0, 6).map(a => { const x = statusOf(a); return `<a class="item" href="#/verif/${a.id}"><span class="grow"><span class="t">${esc(a.title)}</span></span><span class="tag ${x.cls}">${x.label}${a.best != null ? ' · ' + a.best + '/20' : ''}</span></a>`; }).join('')}</div></div>` : ''}
     </div><div class="stack">
       <div class="quick">

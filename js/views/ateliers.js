@@ -98,6 +98,7 @@ export function applyAnalysis(at, a) {
   at.title = at.title || a.titre || 'Atelier';
   at.domain = a.domaine || at.domain;
   at.physique = !!a.physique;
+  if (a.en_clair?.histoire) at.claire = a.en_clair;
   at.clarifs = (a.a_clarifier || []).map(c => ({ point: c.point, proposition: c.proposition, reponse: '' }));
   at.steps = (a.etapes || []).map(s => ({
     titre: s.titre, groupe: s.groupe || '', but: s.but || '', explication: s.explication || '', validation: s.validation || '',
