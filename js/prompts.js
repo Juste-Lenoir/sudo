@@ -39,6 +39,7 @@ Réponds UNIQUEMENT avec un objet JSON valide :
     "titre": "étape courte (ex. « VM 2 · Network Adapter en NAT »)",
     "groupe": "élément concerné, ex. « VM 2 · Windows 10 » (ou vide)",
     "but": "ce que l'étape doit accomplir, sans la solution",
+    "explication": "1 à 2 phrases simples : ce qu'est la notion principale de l'étape (ex. le NAT, un disque virtuel) et à quoi elle sert, sans donner la solution",
     "faire": ["2 à 4 actions concrètes à cocher, formulées comme des objectifs"],
     "releves": ["champs à noter, ex. IPv4 Address"],
     "validation": "comment prouver que l'étape est réussie",
@@ -119,6 +120,14 @@ Structure en Markdown :
 ## Problèmes rencontrés et solutions
 ## Ce que j'ai appris
 Ajoute un schéma mermaid si l'atelier s'y prête.`;
+}
+
+export function expliquer(at) {
+  return `Pour chaque étape de cet atelier, écris une brève explication (1 à 2 phrases simples, pour un débutant) : ce qu'est la notion principale de l'étape et à quoi elle sert. Ne donne pas la solution ni les commandes.
+Atelier : ${at.title}
+Étapes :
+${(at.steps || []).map((s, i) => `${i + 1}. ${s.titre}${s.but ? ' — ' + s.but : ''}`).join('\n')}
+Réponds UNIQUEMENT avec un objet JSON valide : {"explications": ["explication de l'étape 1", "explication de l'étape 2", …]} avec exactement ${(at.steps || []).length} éléments, dans l'ordre.`;
 }
 
 export function fiches(at, transcript) {

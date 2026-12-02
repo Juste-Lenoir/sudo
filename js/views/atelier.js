@@ -2,7 +2,7 @@
 // Établi (plan + outils), Focus (une seule étape), Conversation (tout passe par l'assistant).
 import { get, put, del, uid, getProfile, logActivity } from '../store.js';
 import { chat } from '../ai.js';
-import { atelierSystem, hint, rapport, fiches } from '../prompts.js';
+import { atelierSystem, hint, rapport, fiches, expliquer } from '../prompts.js';
 import { mountChat, transcript, stripData } from '../chat.js';
 import { md } from '../md.js';
 import { askJSON } from '../ai.js';
@@ -115,6 +115,7 @@ export async function atelierView(v, id) {
       </button>
       ${open ? `<div class="step-body">
         ${s.but ? `<div class="small muted">${esc(s.but)}</div>` : ''}
+        ${s.explication ? `<div class="small"><strong>C'est quoi ?</strong> ${esc(s.explication)}</div>` : ''}
         ${s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
         ${s.releves.length ? `<div class="grid2">${s.releves.map((r, j) => `<label class="field">${esc(r.champ)}<input class="input mono" data-rel="${i}:${j}" value="${esc(r.valeur)}" placeholder="à relever" autocomplete="off" spellcheck="false"></label>`).join('')}</div>` : ''}
         ${s.validation ? `<div class="small muted">Pour valider : ${esc(s.validation)}</div>` : ''}
@@ -226,6 +227,7 @@ export async function atelierView(v, id) {
         ${s.groupe ? `<div class="kicker">${esc(s.groupe)}</div>` : ''}
         <h1>${esc(s.titre)}</h1>
         ${s.but ? `<p class="muted" style="margin:6px 0 0">${esc(s.but)}</p>` : ''}
+        ${s.explication ? `<p class="small" style="margin:8px 0 0"><strong>C'est quoi ?</strong> ${esc(s.explication)}</p>` : ''}
       </div>
       ${s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
       ${s.releves.length ? `<div><div style="font-weight:600;margin-bottom:10px">Note ce que tu obtiens</div><div class="grid2">${s.releves.map((r, j) => `<label class="field">${esc(r.champ)}<input class="input mono" data-rel="${i}:${j}" value="${esc(r.valeur)}" placeholder="à relever" autocomplete="off" spellcheck="false"></label>`).join('')}</div><div class="small muted" style="margin-top:8px">ou envoie une photo de l'écran : l'assistant lit les valeurs pour toi.</div></div>` : ''}
@@ -333,6 +335,17 @@ export async function atelierView(v, id) {
     paintIcons(out);
   }
 
+  async function genExplications() {
+    toast('Écriture des explications…');
+    try {
+      const r = await askJSON({ system: atelierSystem(prof, at), prompt: expliquer(at), task: 'fast', onInfo: toast });
+      (r.explications || []).forEach((t, i) => { if (at.steps[i] && typeof t === 'string') at.steps[i].explication = t; });
+      await save();
+      render(true);
+      toast('Explications ajoutées');
+    } catch (e) { toast(e.message, 5000); }
+  }
+
   async function genFiches() {
     toast('Création des fiches pour ton carnet…');
     try {
@@ -348,6 +361,7 @@ export async function atelierView(v, id) {
       <button class="item" data-a="verif">${icon('play')}<span class="grow">Vérification par le formateur</span></button>
       <button class="item" data-a="rapport">${icon('file')}<span class="grow">Compte rendu de TP</span></button>
       <button class="item" data-a="fiches">${icon('list')}<span class="grow">Créer des fiches pour le carnet</span></button>
+      <button class="item" data-a="explain">${icon('bulb')}<span class="grow">${at.steps.some(s => s.explication) ? 'Régénérer' : 'Générer'} les explications des étapes</span></button>
       <button class="item" data-a="groupe">${icon('chat')}<span class="grow">${at.group ? 'Groupe : membres et invitation' : 'Travailler en groupe'}</span></button>
       <button class="item" data-a="consigne">${icon('image')}<span class="grow">Revoir la consigne d'origine</span></button>
       <button class="item" data-a="rename">${icon('wrench')}<span class="grow">Renommer</span></button>
@@ -361,6 +375,7 @@ export async function atelierView(v, id) {
       if (a === 'rapport') genRapport();
       if (a === 'groupe') groupSheet(at, () => render(true));
       if (a === 'fiches') genFiches();
+      if (a === 'explain') genExplications();
       if (a === 'consigne') sheet(`<h2>Consigne d'origine</h2>${at.consigne.images?.map(u => `<img src="${esc(u)}" alt="" style="width:100%;border-radius:12px;margin-bottom:10px">`).join('') || ''}<pre class="mono small" style="white-space:pre-wrap">${esc(at.consigne.text || '')}</pre>`);
       if (a === 'rename') { const t = prompt('Nouveau nom', at.title); if (t) { at.title = t.trim(); await save(); render(); } }
       if (a === 'delete' && confirm('Supprimer définitivement cet atelier, son plan et ses échanges ?')) { await del('ateliers', at.id); location.hash = '#/ateliers'; }

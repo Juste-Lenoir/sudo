@@ -100,7 +100,7 @@ export function applyAnalysis(at, a) {
   at.physique = !!a.physique;
   at.clarifs = (a.a_clarifier || []).map(c => ({ point: c.point, proposition: c.proposition, reponse: '' }));
   at.steps = (a.etapes || []).map(s => ({
-    titre: s.titre, groupe: s.groupe || '', but: s.but || '', validation: s.validation || '',
+    titre: s.titre, groupe: s.groupe || '', but: s.but || '', explication: s.explication || '', validation: s.validation || '',
     faire: (s.faire || []).map(t => ({ t, done: false })),
     releves: (s.releves || []).map(champ => ({ champ, valeur: '' })),
     commandes: s.commandes || [], done: false, hint: 0, showCmd: false,
