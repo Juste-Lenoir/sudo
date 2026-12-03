@@ -235,9 +235,12 @@ const CALL = {
   async openai(p, cfg, system, msgs, onDelta, signal) {
     const headers = { 'Content-Type': 'application/json' };
     if (cfg.key) headers.Authorization = `Bearer ${cfg.key}`;
+    const local = p.id === 'ollama';
     if (p.id === 'openrouter') { headers['HTTP-Referer'] = location.origin; headers['X-Title'] = 'sudo'; }
     const body = {
       model: cfg.model, stream: true,
+      // Sur le Mac, la « réflexion » du modèle dépasse le délai d'attente avant le premier mot.
+      ...(local ? { reasoning_effort: 'none' } : {}),
       messages: [{ role: 'system', content: system }, ...msgs.map(m => ({
         role: m.role,
         content: m.images.length
