@@ -60,6 +60,7 @@ export function ficheMd(at) {
   L.push(`# Fiche · ${at.title}`, '', `_${domain(at.domain).name}${at.env ? ' · ' + at.env : ''} · ${new Date().toLocaleDateString('fr-FR')}_`, '');
   const but = at.claire?.but || a.reformulation;
   if (but) L.push('## Objectif', '', but, '');
+  if (at.propre) L.push('## Consigne', '', at.propre.replace(/^(#{1,3}) /gm, '#$1 '), '');
   if (at.claire?.histoire) L.push('## En clair', '', at.claire.histoire, '');
   if ((a.prerequis || []).length) L.push('## Matériel et prérequis', '', ...a.prerequis.map(p => `- ${p}`), '');
   if ((at.claire?.lexique || []).length) L.push('## Lexique', '', ...at.claire.lexique.map(l => `- **${l.terme}**${l.anglais ? ` (${l.anglais})` : ''} : ${l.definition}`), '');
@@ -88,7 +89,7 @@ export function ficheMd(at) {
 export function printMd(title, src) {
   const w = window.open('', '_blank');
   if (!w) { toast('Autorise les fenêtres pour imprimer'); return; }
-  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:14px/1.5 -apple-system,system-ui,sans-serif;max-width:760px;margin:30px auto;padding:0 20px;color:#111}h1{font-size:24px}h2{margin-top:26px;border-bottom:1px solid #ddd;padding-bottom:4px}pre,code{font-family:ui-monospace,Menlo,monospace;background:#f3f3f3;border-radius:4px}pre{padding:10px;white-space:pre-wrap}.code-head{display:none}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}img{max-width:100%}</style>${md(src)}`);
+  w.document.write(`<!doctype html><meta charset="utf-8"><title>${esc(title)}</title><style>body{font:14px/1.5 -apple-system,system-ui,sans-serif;max-width:760px;margin:30px auto;padding:0 20px;color:#111}h1{font-size:24px}h2{margin-top:26px;border-bottom:1px solid #ddd;padding-bottom:4px}pre,code{font-family:ui-monospace,Menlo,monospace;background:#f3f3f3;border-radius:4px}pre{padding:10px;white-space:pre-wrap}.code-head{display:none}.illisible{color:#c00;font-weight:700}.corrige{color:#8a6d00}.warn{color:#8a4b00;font-weight:600}table{border-collapse:collapse}td,th{border:1px solid #ccc;padding:4px 8px}img{max-width:100%}</style>${md(src)}`);
   w.document.close();
   setTimeout(() => w.print(), 300);
 }

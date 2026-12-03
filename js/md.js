@@ -9,6 +9,13 @@ function inline(s) {
     .replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\w)/g, '$1<em>$2</em>')
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
     .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  // Mise en valeur : illisible (rouge), correction (jaune), repères des marches à suivre, avertissements.
+  s = s.replace(/\[illisible([^\]]*)\]/gi, '<span class="illisible">⚠ illisible$1</span>')
+    .replace(/\[corrigé([^\]]*)\]/gi, '<span class="corrige">corrigé$1</span>')
+    .replace(/(Tu dois voir)(\s*(?:<\/strong>)?\s*:)/g, '<span class="l-voir">$1</span>$2')
+    .replace(/(À quoi ça sert)(\s*(?:<\/strong>)?\s*:)/g, '<span class="l-sert">$1</span>$2')
+    .replace(/^(<strong>)(Où)(<\/strong>)/, '$1<span class="l-sert">$2</span>$3');
+  if (/^\s*(<strong>)?⚠(?! illisible)/.test(s)) s = `<span class="warn">${s}</span>`;
   return s.replace(/\u0000(\d+)\u0000/g, (_, n) => `<code>${codes[n]}</code>`);
 }
 
@@ -33,7 +40,8 @@ export function md(src, opts = {}) {
     }
     if (/^\s*$/.test(l)) { i++; continue; }
     const h = l.match(/^(#{1,4})\s+(.*)/);
-    if (h) { const n = Math.min(h[1].length + 1, 5); out += `<h${n}>${inline(h[2])}</h${n}>`; i++; continue; }
+    if (h) { const n = Math.min(h[1].length + 1, 5); const ton = /revenir en arrière/i.test(h[2]) ? ' class="h-retour"' : /ça ne marche pas/i.test(h[2]) ? ' class="h-bug"' : '';
+      out += `<h${n}${ton}>${inline(h[2])}</h${n}>`; i++; continue; }
     if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)) { out += '<hr>'; i++; continue; }
     if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
       const row = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());

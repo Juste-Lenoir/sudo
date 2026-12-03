@@ -145,6 +145,21 @@ N'invente rien. JAMAIS de mot de passe, de clé ni de code secret.
 Réponds UNIQUEMENT avec un objet JSON valide : {"valeurs": [{"nom": "IPv4 Address VM 1", "valeur": "192.168.1.47"}]}`;
 }
 
+export function consignePropre(at) {
+  return `Retranscris AU PROPRE l'énoncé d'atelier donné par le formateur (texte ci-dessous et/ou photos jointes).
+"""
+${at.consigne?.text || '(voir la ou les photos jointes)'}
+"""
+
+Règles strictes :
+- N'ajoute RIEN, ne résume rien, ne donne ni solution ni commande : garde toutes les demandes, valeurs et questions.
+- Mise en forme Markdown claire : un titre « ## » par partie (ex. par machine), listes à puces pour les demandes, questions posées en gras.
+- Corrige l'orthographe sans le signaler. Mais quand une correction change le sens (mauvais mot, mauvaise commande, mauvais numéro), écris la bonne version suivie de [corrigé : « texte d'origine »]. En cas de doute, ne corrige pas.
+- Tout passage que tu ne peux pas lire avec certitude : écris [illisible] à sa place, ou [illisible : peut-être « … »]. N'invente JAMAIS un mot ou une valeur.
+- Termes techniques en anglais comme dans les logiciels.
+Réponds uniquement avec l'énoncé, sans introduction ni conclusion.`;
+}
+
 export function hint(level, step) {
   const s = step ? `l'étape « ${step.titre} »` : "l'étape en cours";
   return {

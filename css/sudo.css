@@ -596,3 +596,24 @@ html.installee, html.installee body { overscroll-behavior-y: contain; }
 .qr svg { width: 100%; height: 100%; }
 .scan { border-radius: 14px; overflow: hidden; background: #0A0A0A; aspect-ratio: 1; max-height: 50vh; margin: 0 auto; }
 .scan video { width: 100%; height: 100%; object-fit: cover; }
+
+/* Liste des ateliers : la ligne ouvre l'atelier, « … » ouvre les actions */
+.at-row { gap: 6px; padding-right: 8px; }
+.at-row .at-link { flex: 1; min-width: 0; display: flex; gap: 12px; align-items: center; color: var(--text); text-decoration: none; }
+.at-row > .icon-btn { flex-shrink: 0; font-size: 20px; }
+@media (max-width: 640px) { .at-row .at-link { flex-wrap: wrap; } }
+
+/* Couleurs de lecture : rouge = à vérifier / problème, jaune = attention, vert = résultat attendu, bleu = repère */
+.illisible { color: var(--err); background: var(--err-soft); border: 1px solid var(--err); border-radius: 6px; padding: 0 6px; font-weight: 700; }
+.alerte { color: var(--err); background: var(--err-soft); border: 1px solid var(--err); border-radius: 12px; padding: 10px 12px; font-weight: 700; }
+.corrige { color: var(--hint); font-size: .88em; }
+.warn { display: inline-block; color: var(--hint); background: var(--hint-soft); border: 1px solid var(--hint-line); border-radius: 8px; padding: 4px 8px; font-weight: 600; }
+.l-voir { color: var(--brand); font-weight: 700; }
+.l-sert { color: #7DD3FC; font-weight: 700; }
+.md h2, .md h3, .md h4 { color: var(--brand); }
+.md .h-retour { color: var(--hint); }
+.md .h-bug { color: var(--err); }
+.md.consigne strong { color: #7DD3FC; }
+.k-quoi { color: #7DD3FC; }
+.k-valider { color: var(--brand); }
+.k-bad { color: var(--err); }

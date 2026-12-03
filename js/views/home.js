@@ -19,8 +19,9 @@ export async function homeView(v) {
   const todo = plan.tasks.filter(t => !doneT.has(t.id));
   const nextExam = ctx.exams.find(e => e.date >= day);
   ats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-  const inProgress = ats.filter(a => (a.steps || []).some(x => !x.done));
-  const toCheck = ats.filter(a => { const x = statusOf(a); return x.label === 'À vérifier' || x.label === 'À retravailler' || x.label === 'Moyenne atteinte'; });
+  const actifs = ats.filter(a => !a.archived);
+  const inProgress = actifs.filter(a => (a.steps || []).some(x => !x.done));
+  const toCheck = actifs.filter(a => { const x = statusOf(a); return x.label === 'À vérifier' || x.label === 'À retravailler' || x.label === 'Moyenne atteinte'; });
   const cur = inProgress[0];
   const h = new Date().getHours();
   const hello = h < 18 ? 'Bonjour' : 'Bonsoir';
@@ -88,7 +89,7 @@ export async function homeView(v) {
         <a class="card row" style="flex-wrap:nowrap;color:var(--text)" href="#/assistant?mode=compare">${icon('columns')}<div class="grow"><strong>Côte à côte</strong><div class="small muted">Comparer les réponses de 2 ou 3 IA</div></div></a>
         <a class="card row" style="flex-wrap:nowrap;color:var(--text)" href="#/reparer/nouveau">${icon('wrench')}<div class="grow"><strong>Réparer un appareil</strong><div class="small muted">Sécurité, diagnostic, résumé</div></div></a>
       </div>
-      ${ats.length ? `<div><div class="label">Derniers ateliers</div><div class="list">${ats.slice(0, 4).map(a => `<a class="item" href="#/atelier/${a.id}"><span class="grow" style="min-width:0"><span class="t">${esc(a.title)}</span></span>${domainTag(a.domain)}</a>`).join('')}</div></div>` : ''}
+      ${actifs.length ? `<div><div class="label">Derniers ateliers</div><div class="list">${actifs.slice(0, 4).map(a => `<a class="item" href="#/atelier/${a.id}"><span class="grow" style="min-width:0"><span class="t">${esc(a.title)}</span></span>${domainTag(a.domain)}</a>`).join('')}</div></div>` : ''}
       ${openRepairs.length ? `<div><div class="label">Réparations en cours</div><div class="list">${openRepairs.slice(0, 3).map(r => `<a class="item" href="#/reparation/${r.id}"><span class="grow t">${esc([r.marque, r.modele].filter(Boolean).join(' ') || 'Appareil')}</span><span class="small muted">${esc(r.proprio || '')}</span></a>`).join('')}</div></div>` : ''}
     </div></div>`;
   v.querySelector('[data-focus]')?.addEventListener('click', async e => {

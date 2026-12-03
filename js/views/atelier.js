@@ -11,7 +11,7 @@ import { $, $$, esc, toast, icon, copy, download, slug, domainTag, sheet, pickIm
 import { statusOf } from './verif.js';
 import { analysePhoto } from './photo.js';
 import { syncGroup, memberName, myName } from '../group.js';
-import { marcheSheet, verifierSheet, bugSheet, laboSheet, preparer, autoPreparer } from '../guide.js';
+import { marcheSheet, verifierSheet, bugSheet, laboSheet, preparer, autoPreparer, consigneBloc, consigneSheet } from '../guide.js';
 import { visite } from '../visite.js';
 import { groupSheet, groupPane, addNote, groupRapport } from './groupe.js';
 
@@ -130,10 +130,10 @@ export async function atelierView(v, id) {
       </button>
       ${open ? `<div class="step-body">
         ${s.but ? `<div class="small muted">${esc(s.but)}</div>` : ''}
-        ${s.explication ? `<div class="small"><strong>C'est quoi ?</strong> ${esc(s.explication)}</div>` : ''}
+        ${s.explication ? `<div class="small"><strong class="k-quoi">C'est quoi ?</strong> ${esc(s.explication)}</div>` : ''}
         ${s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
         ${s.releves.length ? `<div class="grid2">${s.releves.map((r, j) => `<label class="field">${esc(r.champ)}<input class="input mono" data-rel="${i}:${j}" value="${esc(r.valeur)}" placeholder="à relever" autocomplete="off" spellcheck="false"></label>`).join('')}</div>` : ''}
-        ${s.validation ? `<div class="small muted">Pour valider : ${esc(s.validation)}</div>` : ''}
+        ${s.validation ? `<div class="small muted"><strong class="k-valider">Pour valider :</strong> ${esc(s.validation)}</div>` : ''}
         ${s.done ? solutionHTML(s) : ''}
         ${assignBox(s, i)}
         <div class="step-aide">
@@ -171,13 +171,13 @@ export async function atelierView(v, id) {
         ${claireBox()}
         ${at.analysis?.reformulation ? `<div class="card small">${esc(at.analysis.reformulation)}</div>` : ''}
         ${clarifyBox()}
-        ${at.steps.length ? `<div class="row" style="flex-wrap:wrap"><button class="btn sm" data-prep>${prepLabel()}</button><button class="btn sm" data-labo>${icon('wrench')}Mon labo</button><button class="btn sm" data-grp>${icon('users')}Inviter</button></div>` : ''}
+        ${at.steps.length ? `<div class="row" style="flex-wrap:wrap"><button class="btn sm" data-consigne>${icon('file')}Consigne</button><button class="btn sm" data-prep>${prepLabel()}</button><button class="btn sm" data-labo>${icon('wrench')}Mon labo</button><button class="btn sm" data-grp>${icon('users')}Inviter</button></div>` : ''}
         <div class="steps" data-steps>${at.steps.map((s, i) => stepCard(s, i, i === openStep)).join('')}</div>
         ${recapHTML(at)}
         ${doneCount() === at.steps.length && at.steps.length ? `<a class="btn primary big block" href="#/verif/${at.id}">${icon('play')}Vérification par le formateur</a>` : `<a class="btn ghost block" href="#/verif/${at.id}">Vérification par le formateur</a>`}
       </div>
       <div class="tools">
-        <div class="tools-tabs" role="tablist">${[['assistant', 'Assistant'], ...(at.group ? [['groupe', 'Groupe']] : []), ['commandes', 'Commandes'], ['schema', 'Schéma'], ['releves', 'Relevés'], ['photos', 'Photos']].map(([k, l]) => `<button role="tab" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
+        <div class="tools-tabs" role="tablist">${[['consigne', 'Consigne'], ['assistant', 'Assistant'], ...(at.group ? [['groupe', 'Groupe']] : []), ['commandes', 'Commandes'], ['schema', 'Schéma'], ['releves', 'Relevés'], ['photos', 'Photos']].map(([k, l]) => `<button role="tab" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
         <div class="tools-body" data-tools></div>
       </div>
     </div>
@@ -219,6 +219,10 @@ export async function atelierView(v, id) {
     if (tab === 'assistant') {
       box.innerHTML = '<div data-chat style="display:flex;flex-direction:column;flex:1;min-height:0"></div>';
       chatApi = mountChat($('[data-chat]', box), chatOpts());
+    } else if (tab === 'consigne') {
+      chatApi = null;
+      box.innerHTML = '<div class="pad"></div>';
+      consigneBloc(box.firstElementChild, aide());
     } else {
       chatApi = null;
       if (tab === 'groupe' && !at.group) tab = 'commandes';
@@ -254,11 +258,11 @@ export async function atelierView(v, id) {
         ${s.groupe ? `<div class="kicker">${esc(s.groupe)}</div>` : ''}
         <h1>${esc(s.titre)}</h1>
         ${s.but ? `<p class="muted" style="margin:6px 0 0">${esc(s.but)}</p>` : ''}
-        ${s.explication ? `<p class="small" style="margin:8px 0 0"><strong>C'est quoi ?</strong> ${esc(s.explication)}</p>` : ''}
+        ${s.explication ? `<p class="small" style="margin:8px 0 0"><strong class="k-quoi">C'est quoi ?</strong> ${esc(s.explication)}</p>` : ''}
       </div>
       ${s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
       ${s.releves.length ? `<div><div style="font-weight:600;margin-bottom:10px">Note ce que tu obtiens</div><div class="grid2">${s.releves.map((r, j) => `<label class="field">${esc(r.champ)}<input class="input mono" data-rel="${i}:${j}" value="${esc(r.valeur)}" placeholder="à relever" autocomplete="off" spellcheck="false"></label>`).join('')}</div><div class="small muted" style="margin-top:8px">ou envoie une photo de l'écran : l'assistant lit les valeurs pour toi.</div></div>` : ''}
-      ${s.validation ? `<div class="small muted">Pour valider : ${esc(s.validation)}</div>` : ''}
+      ${s.validation ? `<div class="small muted"><strong class="k-valider">Pour valider :</strong> ${esc(s.validation)}</div>` : ''}
       ${s.done ? solutionHTML(s) : ''}
       <button class="btn block" data-marche="${i}">${icon('list')}Marche à suivre</button>
     </div>
@@ -439,7 +443,7 @@ export async function atelierView(v, id) {
       <button class="item" data-a="labo">${icon('wrench')}<span class="grow">Mon labo (mes vraies valeurs)</span></button>
       <button class="item" data-a="claire">${icon('bulb')}<span class="grow">${at.claire ? 'Réexpliquer l\'atelier plus simplement' : 'Expliquer l\'atelier simplement'}</span></button>
       <button class="item" data-a="explain">${icon('bulb')}<span class="grow">${at.steps.some(s => s.explication) ? 'Régénérer' : 'Générer'} les explications des étapes</span></button>
-      <button class="item" data-a="consigne">${icon('image')}<span class="grow">Revoir la consigne d'origine</span></button>
+      <button class="item" data-a="consigne">${icon('image')}<span class="grow">Consigne au propre et originale</span></button>
       <button class="item" data-a="incident">${icon('wrench')}<span class="grow">Noter un incident rencontré</span></button>
     </div>
     <div class="label">Après le TP</div><div class="list">
@@ -471,7 +475,7 @@ export async function atelierView(v, id) {
       if (a === 'fichefull') ficheSheet();
       if (a === 'examen') location.hash = '#/examen/' + at.id;
       if (a === 'incident') location.hash = '#/incidents?atelier=' + at.id;
-      if (a === 'consigne') sheet(`<h2>Consigne d'origine</h2>${at.consigne.images?.map(u => `<img src="${esc(u)}" alt="" style="width:100%;border-radius:12px;margin-bottom:10px">`).join('') || ''}<pre class="mono small" style="white-space:pre-wrap">${esc(at.consigne.text || '')}</pre>`);
+      if (a === 'consigne') consigneSheet(aide());
       if (a === 'rename') { const t = prompt('Nouveau nom', at.title); if (t) { at.title = t.trim(); await save(); render(); } }
       if (a === 'delete' && confirm('Supprimer définitivement cet atelier, son plan et ses échanges ?')) { await del('ateliers', at.id); location.hash = '#/ateliers'; }
     });
@@ -509,6 +513,7 @@ export async function atelierView(v, id) {
     if (d.done) { if (at.claire && !at.claireSeen) { at.claireSeen = true; } return markDone(+d.done); }
     if (d.hint) return askHint(+d.hint);
     if (d.fab !== undefined) return chatSheet();
+    if (d.consigne !== undefined) return consigneSheet(aide());
     if (d.marche) return marcheSheet(aide(), +d.marche);
     if (d.check) return verifierSheet(aide(), +d.check);
     if (d.bug) { addStepCard(at, at.steps[+d.bug]); return bugSheet(aide(), +d.bug); }

@@ -134,7 +134,7 @@ async function paintBadges() {
   const [cards, ats, reps, daily] = await Promise.all([dbAll('cards'), dbAll('ateliers'), dbAll('repairs'), getKV('daily', {})]);
   const n = {
     cards: dueToday(cards, daily[today()]?.newCards || 0).all.length,
-    ateliers: ats.filter(a => (a.steps || []).some(x => !x.done)).length,
+    ateliers: ats.filter(a => !a.archived && (a.steps || []).some(x => !x.done)).length,
     repairs: reps.filter(r => !['repare', 'pas_repare'].includes(r.resultat)).length,
   };
   $$('[data-badge]').forEach(b => { const v = n[b.dataset.badge]; b.textContent = v ? (v > 99 ? '99+' : v) : ''; });

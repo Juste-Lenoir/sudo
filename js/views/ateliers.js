@@ -1,8 +1,9 @@
 // Liste des ateliers et création d'un atelier à partir d'une consigne (texte, dictée, photo).
-import { dbAll, put, uid, getProfile } from '../store.js';
+import { dbAll, get, put, del, uid, getProfile } from '../store.js';
+import { ficheMd, printMd } from '../atelier-extra.js';
 import { askJSON } from '../ai.js';
 import { analyse, base } from '../prompts.js';
-import { $, esc, toast, domainTag, fmtDate, icon, autoGrow, setupDictation, pickImages, loading, paintIcons } from '../ui.js';
+import { $, esc, toast, domainTag, fmtDate, icon, autoGrow, setupDictation, pickImages, loading, paintIcons, sheet, download, slug } from '../ui.js';
 import { statusOf } from './verif.js';
 
 export const EXEMPLE = `Atelier VMWare :
@@ -23,20 +24,55 @@ Troisième machine : Créez une deuxième machine virtuelle avec Manjaro Linux x
 - Configurez la carte réseau de la troisième machine virtuelle afin de l'intégrer à un réseau local : LAN segment.
 Faites un IPA de votre VM, quelle est son adresse IP et sa passerelle ?`;
 
+const ligne = a => {
+  const st = statusOf(a);
+  const done = (a.steps || []).filter(s => s.done).length;
+  return `<div class="item at-row"><a class="at-link" href="#/atelier/${a.id}">
+      <div class="grow"><div class="t">${esc(a.title)}</div>
+      <div class="s">${fmtDate(a.updatedAt || a.createdAt)} · ${done}/${(a.steps || []).length} étapes</div></div>
+      <span class="at-tags">${a.group ? `<span class="tag" style="color:var(--brand)">${icon('users', 'i sm')}Groupe</span>` : ''}${domainTag(a.domain)}<span class="tag ${st.cls}">${st.label}${a.best != null ? ' · ' + a.best + '/20' : ''}</span></span></a>
+    <button class="icon-btn" data-more="${a.id}" aria-label="Actions pour ${esc(a.title)}">…</button></div>`;
+};
+
 export async function ateliersList(v) {
   const all = (await dbAll('ateliers')).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const actifs = all.filter(a => !a.archived), archives = all.filter(a => a.archived);
   v.innerHTML = `
     <div class="row" style="margin-bottom:16px"><h1 style="margin:0">Ateliers</h1><span class="grow"></span>
       <a class="btn ghost" href="#/rejoindre">${icon('users')}Rejoindre</a><a class="btn primary" href="#/atelier/nouveau">${icon('plus')}Nouvel atelier</a></div>
-    ${all.length ? `<div class="list">${all.map(a => {
-      const st = statusOf(a);
-      const done = (a.steps || []).filter(s => s.done).length;
-      return `<a class="item" href="#/atelier/${a.id}">
-        <div class="grow"><div class="t">${esc(a.title)}</div>
-        <div class="s">${fmtDate(a.updatedAt || a.createdAt)} · ${done}/${(a.steps || []).length} étapes</div></div>
-        <span class="at-tags">${a.group ? `<span class="tag" style="color:var(--brand)">${icon('users', 'i sm')}Groupe</span>` : ''}${domainTag(a.domain)}<span class="tag ${st.cls}">${st.label}${a.best != null ? ' · ' + a.best + '/20' : ''}</span></span></a>`;
-    }).join('')}</div>`
-    : `<div class="card empty"><p>Aucun atelier pour l'instant.</p><p class="small">Prends la consigne du formateur en photo, dicte-la ou tape-la : sudo en fait un plan d'étapes.</p><a class="btn primary" href="#/atelier/nouveau">Créer mon premier atelier</a></div>`}`;
+    ${actifs.length ? `<div class="list">${actifs.map(ligne).join('')}</div>`
+    : `<div class="card empty"><p>${archives.length ? 'Tous tes ateliers sont archivés.' : 'Aucun atelier pour l\'instant.'}</p><p class="small">Prends la consigne du formateur en photo, dicte-la ou tape-la : sudo en fait un plan d'étapes.</p><a class="btn primary" href="#/atelier/nouveau">${archives.length ? 'Nouvel atelier' : 'Créer mon premier atelier'}</a></div>`}
+    ${archives.length ? `<details style="margin-top:18px"><summary class="label" style="cursor:pointer">Archivés · ${archives.length}</summary><div class="list" style="margin-top:8px">${archives.map(ligne).join('')}</div></details>` : ''}`;
+  v.querySelectorAll('[data-more]').forEach(b => b.onclick = () => actions(b.dataset.more, () => ateliersList(v)));
+  paintIcons(v);
+}
+
+// Archiver, exporter ou supprimer un atelier depuis la liste.
+async function actions(id, redessiner) {
+  const at = await get('ateliers', id);
+  if (!at) return redessiner();
+  const sh = sheet(`<h2>${esc(at.title)}</h2><div class="list">
+    <button class="item" data-a="archive">${icon('file')}<span class="grow">${at.archived ? 'Ressortir des archives' : 'Archiver (gardé, mais rangé à part)'}</span></button>
+    <button class="item" data-a="pdf">${icon('share')}<span class="grow">Exporter la fiche complète en PDF</span></button>
+    <button class="item" data-a="md">${icon('share')}<span class="grow">Exporter la fiche en texte (.md)</span></button>
+    <button class="item" data-a="delete" style="color:var(--err)">${icon('trash')}<span class="grow">Supprimer</span></button>
+  </div>`);
+  sh.el.addEventListener('click', async e => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (!a) return;
+    if (a === 'pdf') { sh.close(); return printMd('Fiche · ' + at.title, ficheMd(at)); }
+    if (a === 'md') { sh.close(); return download(slug(at.title) + '-fiche.md', ficheMd(at)); }
+    if (a === 'archive') {
+      at.archived = !at.archived;
+      await put('ateliers', at);
+      sh.close(); toast(at.archived ? 'Atelier archivé' : 'Atelier ressorti'); redessiner();
+    }
+    if (a === 'delete') {
+      if (!confirm(`Supprimer définitivement « ${at.title} », son plan et ses échanges ?${at.group ? ' Tes camarades gardent le leur.' : ''}`)) return;
+      await del('ateliers', at.id);
+      sh.close(); toast('Atelier supprimé'); redessiner();
+    }
+  });
 }
 
 export async function atelierNew(v) {

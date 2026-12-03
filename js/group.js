@@ -6,7 +6,7 @@ import { get, put, uid, dbAll, putQuiet, getProfile } from './store.js';
 import { connection, externalize, internalize } from './cloud.js';
 import { conn as myConn } from './sync.js';
 
-const META = ['title', 'env', 'domain', 'consigne', 'analysis', 'clarifs', 'schema', 'createdAt', 'labo'];
+const META = ['title', 'env', 'domain', 'consigne', 'analysis', 'clarifs', 'schema', 'createdAt', 'labo', 'propre'];
 const uploaded = { has: async p => !!(await get('sync', 'up:' + p)), add: p => putQuiet('sync', { id: 'up:' + p }) };
 
 export const groupConn = at => connection(at.group.url, at.group.key);

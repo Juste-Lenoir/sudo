@@ -2,9 +2,9 @@
 // préparation de tout l'atelier à l'avance et « Mon labo » (mes vraies valeurs).
 import { chat, askJSON, getAI, readyProviders, PROVIDERS } from './ai.js';
 import { getKV, setKV, uid } from './store.js';
-import { guideSystem, marche, verifierEtape, depanner, relever } from './prompts.js';
+import { guideSystem, marche, verifierEtape, depanner, relever, base, consignePropre } from './prompts.js';
 import { md } from './md.js';
-import { $, $$, esc, toast, icon, paintIcons, sheet, pickImages, compressImage, loading } from './ui.js';
+import { $, $$, esc, toast, icon, copy, paintIcons, sheet, pickImages, compressImage, loading } from './ui.js';
 
 const head = titre => `<div class="row" style="margin-bottom:8px"><strong class="grow">${esc(titre)}</strong><button class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></div>`;
 const sig = at => JSON.stringify((at.labo || []).filter(x => x.valeur));
@@ -66,6 +66,58 @@ export function marcheSheet(ctx, i) {
   at.steps[i].marche ? show() : gen();
 }
 
+// ---------- Consigne au propre ----------
+function mettreAuPropre(ctx, signal) {
+  const cle = ctx.at.id + ':consigne';
+  let p = encours.get(cle);
+  if (p) return p;
+  p = (async () => {
+    const { at, prof, save } = ctx;
+    const images = at.consigne.images || [];
+    let exclude = [];
+    if (images.length) {
+      const s = await getAI();
+      if (!readyProviders(s).some(x => x.vision)) throw new Error('Aucune de tes IA actives ne lit les photos. Active Gemini dans Réglages.');
+      exclude = PROVIDERS.filter(x => !x.vision).map(x => x.id);
+    }
+    const r = await chat({ system: base(prof), task: 'best', onInfo: toast, signal, exclude, messages: [{ role: 'user', text: consignePropre(at), images }] });
+    if (r.aborted || r.text.includes('_Réponse interrompue')) throw new Error('Réponse coupée, réessaie.');
+    at.propre = r.text.trim();
+    await save();
+  })().finally(() => encours.delete(cle));
+  encours.set(cle, p);
+  return p;
+}
+
+const original = at => `${(at.consigne.images || []).map(u => `<img src="${esc(u)}" alt="photo de la consigne" style="width:100%;border-radius:12px">`).join('')}${at.consigne.text ? `<pre class="mono small" style="white-space:pre-wrap;margin:0">${esc(at.consigne.text)}</pre>` : ''}`;
+
+// Contenu de l'onglet (et de la fenêtre) « Consigne ».
+export function consigneBloc(el, ctx) {
+  const { at } = ctx;
+  const illisibles = (at.propre?.match(/\[illisible/gi) || []).length;
+  el.innerHTML = `<div class="stack">
+    ${illisibles ? `<div class="alerte">⚠ ${illisibles} passage${illisibles > 1 ? 's' : ''} illisible${illisibles > 1 ? 's' : ''} : vérifie sur l'original ou demande au formateur.</div>` : ''}
+    ${at.propre ? `<div class="md consigne">${md(at.propre)}</div>
+      <p class="small muted" style="margin:0"><span class="illisible">rouge</span> à vérifier · <span class="corrige">jaune</span> corrigé par sudo</p>
+      <div class="row"><button class="btn sm" data-cc>${icon('copy')}Copier</button><button class="btn sm ghost" data-cg>Refaire</button></div>`
+      : `<button class="btn primary" data-cg>Mettre la consigne au propre</button>`}
+    <details ${at.propre ? '' : 'open'}><summary class="small" style="cursor:pointer;font-weight:600">Voir l'original</summary><div class="stack" style="margin-top:8px">${original(at)}</div></details>
+  </div>`;
+  paintIcons(el);
+  $('[data-cc]', el)?.addEventListener('click', () => copy(at.propre));
+  $('[data-cg]', el).onclick = async e => {
+    e.currentTarget.disabled = true;
+    e.currentTarget.textContent = 'Mise au propre…';
+    try { await mettreAuPropre(ctx); } catch (x) { toast(x.message, 5000); }
+    if (el.isConnected) consigneBloc(el, ctx);
+  };
+}
+
+export function consigneSheet(ctx) {
+  const sh = sheet(`${head('Consigne')}<div data-consigne></div>`);
+  consigneBloc($('[data-consigne]', sh.el), ctx);
+}
+
 // Les valeurs trouvées par l'IA complètent « Mon labo » sans écraser ce qui est saisi.
 function completerLabo(list, valeurs) {
   let n = 0;
@@ -86,8 +138,13 @@ const chercherLabo = ({ at, prof }, signal) => askJSON({
 export async function autoPreparer(ctx, signal, onProgress) {
   const { at, save } = ctx;
   try {
+    onProgress(0);
+    if (!at.propre) {
+      try { await mettreAuPropre(ctx, signal); if (!signal.aborted) ctx.refresh(); }
+      catch (e) { if (signal.aborted) return; /* le bouton « Mettre au propre » reste disponible */ }
+      if (signal.aborted) return;
+    }
     if (!at.labo?.length) {
-      onProgress(0);
       try {
         const r = await chercherLabo(ctx, signal);
         if (signal.aborted) return;
@@ -194,7 +251,7 @@ export function verifierSheet(ctx, i) {
     const releves = (r.releves || []).filter(x => x?.champ && x.valeur);
     out.innerHTML = `<div class="card stack"><strong style="color:${color};font-size:18px">${label}</strong>
       <div class="md">${md(String(r.resume || ''))}</div>
-      ${(r.problemes || []).length ? `<ul style="margin:0;padding-left:18px">${r.problemes.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
+      ${(r.problemes || []).length ? `<ul class="k-bad" style="margin:0;padding-left:18px">${r.problemes.map(p => `<li>${esc(p)}</li>`).join('')}</ul>` : ''}
       ${r.corriger ? `<div class="md">${md(String(r.corriger))}</div>` : ''}
       ${releves.length ? `<div class="small">Relevés lus : ${releves.map(x => `${esc(x.champ)} = <span class="mono">${esc(x.valeur)}</span>`).join(' · ')}</div>` : ''}
       <div class="row">${releves.length ? '<button class="btn" data-fill>Noter les relevés</button>' : ''}${r.verdict === 'ok' && !at.steps[i].done ? '<button class="btn primary" data-valider>Cocher l\'étape</button>' : ''}</div></div>`;
@@ -222,9 +279,9 @@ export function bugSheet(ctx, i) {
   $('[data-talk]', sh.el).onclick = () => { sh.close(); ctx.discuter(`Je bloque sur l'étape ${i + 1} (« ${at.steps[i].titre} ») : `); };
   lireSaisie(sh.el, async ({ text, images, exclude, out }) => {
     const r = await askJSON({ system: guideSystem(prof, at), prompt: depanner(at, i, text), images, exclude, task: 'best', onInfo: toast });
-    const bloc = (t, v) => (v ? `<div><strong>${t}</strong><div class="md">${md(String(v))}</div></div>` : '');
+    const bloc = (t, v, ton = 'k-quoi') => (v ? `<div><strong class="${ton}">${t}</strong><div class="md">${md(String(v))}</div></div>` : '');
     out.innerHTML = `<div class="card stack"><strong>${esc(r.titre || 'Diagnostic')}</strong>
-      ${bloc('Ce que ça veut dire', r.explication)}${bloc('Cause probable', r.cause)}${bloc('Pour tester', r.tests)}${bloc('Pour réparer', r.reparer)}
+      ${bloc('Ce que ça veut dire', r.explication)}${bloc('Cause probable', r.cause, 'k-bad')}${bloc('Pour tester', r.tests)}${bloc('Pour réparer', r.reparer, 'k-valider')}
       <button class="btn" data-journal>${icon('plus')}Ajouter au journal d'incidents</button></div>`;
     paintIcons(out);
     $('[data-journal]', out).onclick = async e => {
