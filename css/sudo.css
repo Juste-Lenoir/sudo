@@ -584,3 +584,9 @@ html.installee, html.installee body { overscroll-behavior-y: contain; }
 /* Aides d'une étape : 2 x 2, puis « Étape terminée » en dessous */
 .step-aide { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .step-aide .btn { min-width: 0; padding: 0 8px; }
+
+/* Bouton flottant « Assistant » de l'atelier (petits écrans : l'assistant est sous le plan) */
+.at-fab { position: fixed; right: 16px; bottom: calc(92px + var(--safe-b)); z-index: 34; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 24px; background: var(--brand); color: var(--brand-ink); font-weight: 600; font-size: 15px; box-shadow: 0 0 0 4px #000; }
+@media (max-width: 999px) { .workbench { padding-bottom: 64px; } }
+@media (min-width: 700px) { .at-fab { bottom: calc(24px + var(--safe-b)); } }
+@media (min-width: 1000px) { .at-fab { display: none; } }

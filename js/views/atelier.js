@@ -178,7 +178,8 @@ export async function atelierView(v, id) {
         <div class="tools-tabs" role="tablist">${[['assistant', 'Assistant'], ...(at.group ? [['groupe', 'Groupe']] : []), ['commandes', 'Commandes'], ['schema', 'Schéma'], ['releves', 'Relevés'], ['photos', 'Photos']].map(([k, l]) => `<button role="tab" data-tab="${k}" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>
         <div class="tools-body" data-tools></div>
       </div>
-    </div>`;
+    </div>
+    <button class="at-fab" data-fab aria-label="Ouvrir l'assistant">${icon('chat')}Assistant</button>`;
   }
 
   function relevesTable() {
@@ -265,9 +266,14 @@ export async function atelierView(v, id) {
     </div></div>`;
   }
 
-  // Dans Focus, l'assistant s'ouvre dans une feuille.
+  // Dans Focus et sur petit écran, l'assistant s'ouvre dans une feuille par-dessus.
+  const etroit = () => matchMedia('(max-width: 999px)').matches;
   function chatSheet(then) {
-    const sh = sheet(`<div class="row" style="margin-bottom:8px"><strong>Assistant</strong><span class="grow"></span><button class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></div><div data-chat style="height:62vh;display:flex;flex-direction:column;background:var(--card);border-radius:14px"></div>`, { onClose: () => { if (at.view === 'focus') render(); } });
+    const sh = sheet(`<div class="row" style="margin-bottom:8px"><strong>Assistant</strong><span class="grow"></span><button class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></div><div data-chat style="height:62vh;display:flex;flex-direction:column;background:var(--card);border-radius:14px"></div>`, { onClose: () => {
+      if (!v.isConnected) return;
+      if (at.view === 'focus') return render();
+      if (at.view === 'etabli') { refreshSide(); if (tab === 'assistant') paintTools(); }
+    } });
     const api = mountChat($('[data-chat]', sh.el), chatOpts());
     then?.(api);
   }
@@ -307,7 +313,7 @@ export async function atelierView(v, id) {
 
   function askHint(i) {
     const text = nextHint(i);
-    if (at.view === 'focus') { chatSheet(api => api.send(text)); return; }
+    if (at.view === 'focus' || (at.view === 'etabli' && etroit())) { chatSheet(api => api.send(text)); return; }
     if (at.view === 'chat') { chatApi?.send(text); return; }
     tab = 'assistant';
     $$('[data-tab]', v).forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
@@ -321,7 +327,7 @@ export async function atelierView(v, id) {
     at, prof, save, markDone,
     refresh: () => { if (v.isConnected) { at.view === 'etabli' ? refreshSide() : at.view === 'focus' ? render(true) : null; } },
     discuter: text => {
-      if (at.view === 'focus') return chatSheet(api => api.setText(text));
+      if (at.view === 'focus' || (at.view === 'etabli' && etroit())) return chatSheet(api => api.setText(text));
       if (at.view === 'etabli') { tab = 'assistant'; $$('[data-tab]', v).forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); paintTools(); }
       chatApi?.setText(text);
     },
@@ -493,6 +499,7 @@ export async function atelierView(v, id) {
     if (d.simpler !== undefined) return genClaire(true);
     if (d.done) { if (at.claire && !at.claireSeen) { at.claireSeen = true; } return markDone(+d.done); }
     if (d.hint) return askHint(+d.hint);
+    if (d.fab !== undefined) return chatSheet();
     if (d.marche) return marcheSheet(aide(), +d.marche);
     if (d.check) return verifierSheet(aide(), +d.check);
     if (d.bug) { addStepCard(at, at.steps[+d.bug]); return bugSheet(aide(), +d.bug); }

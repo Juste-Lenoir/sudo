@@ -7,7 +7,7 @@ import { connection, cleanUrl, externalize, internalize, dataToBlob, blobToData 
 
 const STORES = ['ateliers', 'carnet', 'verifs', 'photos', 'chats', 'cards', 'quizzes', 'repairs'];
 // Réglages et progression partagés. Jamais : clés des IA (« ai »), sessions, compteurs propres à l'appareil.
-const KV = ['profile', 'activity', 'daily', 'perf', 'weak', 'goals', 'badges', 'exams', 'plan-done', 'reminders', 'subnet', 'subnet-opt', 'terminal-stats', 'terminal2', 'assistant'];
+const KV = ['profile', 'activity', 'daily', 'perf', 'weak', 'goals', 'badges', 'exams', 'plan-done', 'reminders', 'subnet', 'subnet-opt', 'terminal-stats', 'terminal2', 'assistant', 'incidents'];
 // Clés des IA : seulement si je l'active (Réglages → Synchronisation), et seulement entre MES appareils
 // (ligne privée de mon compte, protégée par RLS ; jamais dans un groupe).
 let shareKeys = false;
@@ -67,6 +67,8 @@ async function mark(s, rid, deleted) {
 
 // Première connexion de cet appareil : tout ce qui existe déjà part en ligne (sans écraser du plus récent).
 async function markExisting() {
+  // Journal d'incidents : ajouté à la synchro après coup, donc vérifié même si l'appareil est déjà initialisé.
+  if ((await get('kv', 'incidents')) && !(await get('sync', 'r:kv:incidents'))) await putQuiet('sync', { id: 'r:kv:incidents', s: 'kv', rid: 'incidents', mtime: 1, dirty: true });
   if (await get('sync', 'init')) return;
   for (const s of STORES) {
     for (const r of await dbAll(s)) {
@@ -85,6 +87,17 @@ const uploaded = {
   add: p => putQuiet('sync', { id: 'up:' + p }),
 };
 
+// Journal d'incidents : on réunit les listes des appareils (par incident, la version la plus récente gagne).
+export function mergeIncidents(a = [], b = []) {
+  const m = new Map();
+  for (const x of [...a, ...b]) {
+    const y = m.get(x.id);
+    if (!y || (x.updatedAt || x.createdAt || 0) > (y.updatedAt || y.createdAt || 0)) m.set(x.id, x);
+  }
+  return [...m.values()];
+}
+const empreinte = l => (l || []).map(x => `${x.id}:${x.updatedAt || 0}`).sort().join('|');
+
 // ---- Recevoir ce qui a changé ailleurs ----
 async function pull(c) {
   let cursor = (await get('sync', 'cursor'))?.seq || 0;
@@ -95,6 +108,16 @@ async function pull(c) {
       if (!acceptRemote(row.store, row.rid)) continue;
       const id = `r:${row.store}:${row.rid}`;
       const e = await get('sync', id);
+      if (row.store === 'kv' && row.rid === 'incidents' && !row.deleted) {
+        const local = await get('kv', 'incidents');
+        const data = await internalize(c, row.data, local);
+        const value = mergeIncidents(local?.value, data.value);
+        await putQuiet('kv', { id: 'incidents', value });
+        if (empreinte(value) !== empreinte(data.value)) await mark('kv', 'incidents'); // il manque des choses en ligne
+        else await putQuiet('sync', { id, s: 'kv', rid: 'incidents', mtime: row.mtime, dirty: false });
+        if (empreinte(value) !== empreinte(local?.value)) changed.push(row);
+        continue;
+      }
       if (e && e.mtime >= row.mtime) continue; // déjà à jour, ou version de cet appareil plus récente
       if (row.deleted) await delQuiet(row.store, row.rid);
       else {
