@@ -27,7 +27,7 @@ export const PROVIDERS = [
     keyUrl: 'https://dashboard.cohere.com/api-keys', help: 'Clé d’essai gratuite (1 000 demandes par mois, usage personnel). Une IA de secours de plus. Ne lit pas les photos.' },
   { id: 'ollama', name: 'Ollama', full: 'Ollama (IA locale sur ton Mac)', type: 'openai', free: true, vision: true, noKey: true, local: true,
     base: 'http://localhost:11434/v1', model: 'gemma4:12b', limits: {}, reset: 'illimité',
-    keyUrl: 'https://ollama.com/download', help: "Gratuite, illimitée et hors ligne, mais seulement sur le Mac où Ollama tourne (pas sur l'iPhone). « Lister » montre tes modèles installés." },
+    keyUrl: 'https://ollama.com/download', help: "Gratuite, illimitée et hors ligne, elle tourne sur ton Mac (allumé). Depuis l'iPhone, il faut l'adresse Tailscale du Mac. « Lister » montre tes modèles installés." },
   { id: 'anthropic', name: 'Claude', full: 'Claude (Anthropic)', type: 'anthropic', paid: true, vision: true, boxes: true,
     base: 'https://api.anthropic.com/v1', model: 'claude-opus-5-5', priceIn: 4, priceOut: 20, limits: {},
     keyUrl: 'https://console.anthropic.com/settings/keys', help: "Payée à l'usage (séparée de l'abonnement claude.ai). Moins cher : claude-haiku-5-5." },
@@ -388,7 +388,7 @@ export async function chat({ system, messages, onDelta = () => {}, onInfo = () =
         throw e;
       }
       if (got) return { text: got + '\n\n_Réponse interrompue (' + e.message + ')_', provider: p.id, providerName: p.name };
-      let msg = e instanceof TypeError ? (p.local ? 'Ollama injoignable (pas lancé, ou pas sur cet appareil)' : 'connexion impossible (réseau)') : e.message;
+      let msg = e instanceof TypeError ? (p.local ? 'Ollama injoignable (Mac éteint ou en veille, Ollama fermé, ou adresse à vérifier dans Réglages)' : 'connexion impossible (réseau)') : e.message;
       if (e.status === 429) msg = (await markQuota(p.id, e.message)) ? 'quota du jour épuisé' : 'trop de demandes à la minute';
       errors.push(`${p.name} : ${msg}`);
       if (list.indexOf(p) < list.length - 1) {

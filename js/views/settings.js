@@ -23,6 +23,8 @@ export async function settingsView(v) {
         <p class="small muted" style="margin:0">${esc(p.help)} <a href="${p.keyUrl}" target="_blank" rel="noopener">${p.noKey ? 'Télécharger' : 'Obtenir une clé'}</a></p>
         <label class="check" style="padding:0"><input type="checkbox" data-k="enabled" ${c.enabled ? 'checked' : ''}><span>Activer</span></label>
         ${p.noKey ? '' : `<label class="field">Clé API<input class="input mono" type="password" data-k="key" value="${esc(c.key)}" autocomplete="off" spellcheck="false" placeholder="colle ta clé ici"></label>`}
+        ${p.local ? `<label class="field">Adresse d'Ollama<input class="input mono" data-k="base" value="${esc(c.base)}" placeholder="http://localhost:11434/v1" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+        <p class="small muted" style="margin:0">Sur le Mac seul, laisse tel quel. Pour l'utiliser depuis ton iPhone, mets l'adresse Tailscale de ton Mac (https://….ts.net).</p>` : ''}
         <div class="row" style="align-items:flex-end">
           <label class="field grow">Modèle<input class="input mono" data-k="model" value="${esc(c.model)}" list="ml-${p.id}" spellcheck="false"><datalist id="ml-${p.id}"></datalist></label>
           <button class="btn sm ghost" data-list>Lister</button><button class="btn sm" data-test>Tester</button>
@@ -109,6 +111,12 @@ export async function settingsView(v) {
     const c = s.providers[card.dataset.p];
     if (k === 'enabled') c.enabled = e.target.checked;
     else if (['rpd', 'tpd', 'priceIn', 'priceOut'].includes(k)) c[k] = e.target.value === '' ? null : +e.target.value;
+    else if (k === 'base') {
+      let u = e.target.value.trim().replace(/\/+$/, '');
+      if (u && !/^https?:\/\//i.test(u)) u = 'https://' + u;
+      c.base = u ? u.replace(/\/v1$/, '') + '/v1' : 'http://localhost:11434/v1';
+      e.target.value = c.base;
+    }
     else c[k] = e.target.value.trim();
     if (k === 'key' && c.key) c.enabled = true;
     await persist();
