@@ -11,6 +11,7 @@ import { $, $$, esc, toast, icon, copy, download, slug, domainTag, sheet, pickIm
 import { statusOf } from './verif.js';
 import { analysePhoto } from './photo.js';
 import { syncGroup, memberName, myName } from '../group.js';
+import { marcheSheet, verifierSheet, bugSheet, laboSheet, preparer } from '../guide.js';
 import { groupSheet, groupPane, addNote, groupRapport } from './groupe.js';
 
 const VIEWS = [['etabli', 'Établi', 'columns'], ['focus', 'Focus', 'focus'], ['chat', 'Conversation', 'chat']];
@@ -66,6 +67,7 @@ export async function atelierView(v, id) {
       empty: 'Colle une sortie de commande, envoie une photo de ton écran ou pose ta question. L\'assistant valide les étapes et remplit tes relevés.',
       quick: [
         { label: 'Indice', text: () => nextHint() },
+        { label: 'Marche à suivre', text: () => `Donne-moi la marche à suivre détaillée, avec les commandes, pour l'étape « ${at.steps[curIdx()]?.titre || ''} ».` },
         { label: 'Explique-moi le but', text: () => `Explique-moi simplement le but de l'étape « ${at.steps[curIdx()]?.titre || ''} », avec un schéma si ça aide.` },
         { label: 'Méthode la plus rapide ?', text: () => `Pour l'étape « ${at.steps[curIdx()]?.titre || ''} », quelle est la méthode la plus simple, avec le moins de commandes possible ? Donne-moi juste la piste, pas la solution complète.` },
       ],
@@ -133,11 +135,13 @@ export async function atelierView(v, id) {
         ${s.validation ? `<div class="small muted">Pour valider : ${esc(s.validation)}</div>` : ''}
         ${s.done ? solutionHTML(s) : ''}
         ${assignBox(s, i)}
-        <div class="row">
-          <button class="btn ${s.done ? 'ghost' : 'primary'}" data-done="${i}">${s.done ? 'Rouvrir' : 'Étape terminée'}</button>
+        <div class="step-aide">
+          <button class="btn" data-marche="${i}">${icon('list')}Marche à suivre</button>
+          <button class="btn" data-check="${i}">${icon('check')}Vérifier</button>
+          <button class="btn" data-bug="${i}">${icon('wrench')}Ça bug</button>
           <button class="btn hint" data-hint="${i}">${icon('bulb')}Indice${s.hint ? ' ' + Math.min(3, s.hint + 1) + '/3' : ''}</button>
-          <button class="btn" data-shot="${i}">${icon('camera')}Photo</button>
         </div>
+        <button class="btn block ${s.done ? 'ghost' : 'primary'}" data-done="${i}">${s.done ? 'Rouvrir' : 'Étape terminée'}</button>
       </div>` : ''}
     </div>`;
   }
@@ -154,6 +158,7 @@ export async function atelierView(v, id) {
   }
 
   // ---------- Établi ----------
+  const prepLabel = () => { const n = at.steps.filter(s => s.marche).length; return `${icon('file')}Préparer l'atelier${n ? ` · ${n}/${at.steps.length}` : ''}`; };
   let openStep = null;
   function etabli() {
     const c = curIdx();
@@ -164,6 +169,7 @@ export async function atelierView(v, id) {
         ${claireBox()}
         ${at.analysis?.reformulation ? `<div class="card small">${esc(at.analysis.reformulation)}</div>` : ''}
         ${clarifyBox()}
+        ${at.steps.length ? `<div class="row" style="flex-wrap:wrap"><button class="btn sm" data-prep>${prepLabel()}</button><button class="btn sm" data-labo>${icon('wrench')}Mon labo</button></div>` : ''}
         <div class="steps" data-steps>${at.steps.map((s, i) => stepCard(s, i, i === openStep)).join('')}</div>
         ${recapHTML(at)}
         ${doneCount() === at.steps.length && at.steps.length ? `<a class="btn primary big block" href="#/verif/${at.id}">${icon('play')}Vérification par le formateur</a>` : `<a class="btn ghost block" href="#/verif/${at.id}">Vérification par le formateur</a>`}
@@ -222,6 +228,7 @@ export async function atelierView(v, id) {
     if (at.view === 'etabli') {
       const st = $('[data-steps]', v);
       if (st) st.innerHTML = at.steps.map((s, i) => stepCard(s, i, i === openStep)).join('');
+      const pb = $('[data-prep]', v); if (pb) pb.innerHTML = prepLabel();
       const pr = $('.at-progress', v); if (pr) pr.textContent = `${doneCount()}/${at.steps.length} étapes`;
       if (tab !== 'assistant') paintTools();
     } else if (at.view === 'focus') render();
@@ -250,9 +257,10 @@ export async function atelierView(v, id) {
       ${s.releves.length ? `<div><div style="font-weight:600;margin-bottom:10px">Note ce que tu obtiens</div><div class="grid2">${s.releves.map((r, j) => `<label class="field">${esc(r.champ)}<input class="input mono" data-rel="${i}:${j}" value="${esc(r.valeur)}" placeholder="à relever" autocomplete="off" spellcheck="false"></label>`).join('')}</div><div class="small muted" style="margin-top:8px">ou envoie une photo de l'écran : l'assistant lit les valeurs pour toi.</div></div>` : ''}
       ${s.validation ? `<div class="small muted">Pour valider : ${esc(s.validation)}</div>` : ''}
       ${s.done ? solutionHTML(s) : ''}
+      <button class="btn block" data-marche="${i}">${icon('list')}Marche à suivre</button>
     </div>
     <div class="focus-bar"><div class="in">
-      <div class="row3"><button class="btn hint" data-hint="${i}">${icon('bulb')}Indice</button><button class="btn" data-shot="${i}">${icon('camera')}Photo</button><button class="btn" data-stuck="${i}">Bloqué</button></div>
+      <div class="row3"><button class="btn hint" data-hint="${i}">${icon('bulb')}Indice</button><button class="btn" data-check="${i}">${icon('check')}Vérifier</button><button class="btn" data-bug="${i}">Ça bug</button></div>
       <button class="btn primary big block" data-done="${i}">${s.done ? 'Étape suivante' : 'Étape terminée'}</button>
     </div></div>`;
   }
@@ -308,18 +316,16 @@ export async function atelierView(v, id) {
     $('.tools', v).scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
-  async function shot(i) {
-    const imgs = await pickImages({ camera: true });
-    if (!imgs.length) return;
-    const text = `Voici une photo pour l'étape ${i + 1} (« ${at.steps[i]?.titre} »). Lis ce qu'elle montre et dis-moi si c'est bon.`;
-    if (at.view === 'focus') { chatSheet(api => api.send(text, imgs)); return; }
-    if (at.view === 'chat') { chatApi?.send(text, imgs); return; }
-    tab = 'assistant';
-    paintTools();
-    $$('[data-tab]', v).forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
-    chatApi.send(text, imgs);
-    $('.tools', v).scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
+  // Contexte donné aux fenêtres d'aide (guide.js).
+  const aide = () => ({
+    at, prof, save, markDone,
+    refresh: () => { if (v.isConnected) { at.view === 'etabli' ? refreshSide() : at.view === 'focus' ? render(true) : null; } },
+    discuter: text => {
+      if (at.view === 'focus') return chatSheet(api => api.setText(text));
+      if (at.view === 'etabli') { tab = 'assistant'; $$('[data-tab]', v).forEach(b => b.classList.toggle('on', b.dataset.tab === tab)); paintTools(); }
+      chatApi?.setText(text);
+    },
+  });
 
   async function genSchema(out) {
     loading(out, 'Dessin du schéma');
@@ -421,6 +427,8 @@ export async function atelierView(v, id) {
   function menu() {
     const sh = sheet(`<h2>${esc(at.title)}</h2><div class="list">
       <button class="item" data-a="verif">${icon('play')}<span class="grow">Vérification par le formateur</span></button>
+      <button class="item" data-a="prep">${icon('file')}<span class="grow">Préparer l'atelier (toutes les marches à suivre)</span></button>
+      <button class="item" data-a="labo">${icon('wrench')}<span class="grow">Mon labo (mes vraies valeurs)</span></button>
       <button class="item" data-a="rapport">${icon('file')}<span class="grow">Compte rendu de TP</span></button>
       <button class="item" data-a="fiches">${icon('list')}<span class="grow">Créer des fiches pour le carnet</span></button>
       <button class="item" data-a="fichefull">${icon('file')}<span class="grow">Fiche complète de l'atelier (pour le refaire)</span></button>
@@ -439,6 +447,8 @@ export async function atelierView(v, id) {
       sh.close();
       if (a === 'verif') location.hash = '#/verif/' + at.id;
       if (a === 'rapport') genRapport();
+      if (a === 'prep') preparer(aide());
+      if (a === 'labo') laboSheet(aide());
       if (a === 'groupe') groupSheet(at, () => render(true));
       if (a === 'fiches') genFiches();
       if (a === 'explain') genExplications();
@@ -483,8 +493,11 @@ export async function atelierView(v, id) {
     if (d.simpler !== undefined) return genClaire(true);
     if (d.done) { if (at.claire && !at.claireSeen) { at.claireSeen = true; } return markDone(+d.done); }
     if (d.hint) return askHint(+d.hint);
-    if (d.shot) return shot(+d.shot);
-    if (d.stuck) { const i = +d.stuck; addStepCard(at, at.steps[i]); chatSheet(api => api.setText(`Je bloque sur l'étape ${i + 1} (« ${at.steps[i].titre} ») : `)); return; }
+    if (d.marche) return marcheSheet(aide(), +d.marche);
+    if (d.check) return verifierSheet(aide(), +d.check);
+    if (d.bug) { addStepCard(at, at.steps[+d.bug]); return bugSheet(aide(), +d.bug); }
+    if (d.prep !== undefined) return preparer(aide());
+    if (d.labo !== undefined) return laboSheet(aide());
     if (d.tab) { tab = d.tab; $$('[data-tab]', v).forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); }); paintTools(); return; }
     if (d.showcmd) { const s = at.steps[+d.showcmd]; s.showCmd = true; s.hint = Math.max(s.hint || 0, 2); await save(); paintTools(); return; }
     if (d.copy) return copy(d.copy);

@@ -580,3 +580,7 @@ html.installee, html.installee body { overscroll-behavior-y: contain; }
 .pull.pret span { border-color: #4ADE80; border-top-color: transparent; }
 .pull.tourne span { animation: pull-tour .7s linear infinite; }
 @keyframes pull-tour { to { transform: rotate(360deg); } }
+
+/* Aides d'une étape : 2 x 2, puis « Étape terminée » en dessous */
+.step-aide { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.step-aide .btn { min-width: 0; padding: 0 8px; }
