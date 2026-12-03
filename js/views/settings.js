@@ -5,6 +5,8 @@ import { PROVIDERS, TASKS, getAI, saveAI, readyProviders, testProvider, listMode
 import { $, esc, toast, icon, download, paintIcons } from '../ui.js';
 import { account, status } from '../sync.js';
 import { stText } from './compte.js';
+import { guideRepliable } from '../cles.js';
+import { partageSheet } from '../partage.js';
 
 export async function settingsView(v) {
   const prof = await getProfile();
@@ -21,6 +23,7 @@ export async function settingsView(v) {
       </summary>
       <div class="stack" style="margin-top:12px">
         <p class="small muted" style="margin:0">${esc(p.help)} <a href="${p.keyUrl}" target="_blank" rel="noopener">${p.noKey ? 'Télécharger' : 'Obtenir une clé'}</a></p>
+        ${guideRepliable(p.id)}
         <label class="check" style="padding:0"><input type="checkbox" data-k="enabled" ${c.enabled ? 'checked' : ''}><span>Activer</span></label>
         ${p.noKey ? '' : `<label class="field">Clé API<input class="input mono" type="password" data-k="key" value="${esc(c.key)}" autocomplete="off" spellcheck="false" placeholder="colle ta clé ici"></label>`}
         ${p.local ? `<label class="field">Adresse d'Ollama<input class="input mono" data-k="base" value="${esc(c.base)}" placeholder="http://localhost:11434/v1" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
@@ -47,6 +50,7 @@ export async function settingsView(v) {
   v.innerHTML = `
     <h1>Réglages</h1>
     <div class="stack" style="max-width:760px">
+      <div class="row"><button class="btn grow" data-partager>${icon('share')}Partager sudo</button><a class="btn ghost grow" href="#/bienvenue">Revoir la bienvenue</a></div>
       <div class="card stack">
         <h2 style="margin:0">Langue · Language</h2>
         <div class="seg" style="align-self:flex-start"><button data-lang="fr" class="${getLang() === 'fr' ? 'on' : ''}">Français</button><button data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button></div>
@@ -88,6 +92,7 @@ export async function settingsView(v) {
     </div>`;
   paintIcons(v);
 
+  $('[data-partager]', v).onclick = partageSheet;
   const persist = async () => { await saveAI(s); };
   v.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => { if (b.dataset.lang !== getLang()) setLang(b.dataset.lang); });
   $('[data-prenom]', v).onchange = async e => { prof.prenom = e.target.value.trim(); await saveProfile(prof); toast('Enregistré'); };

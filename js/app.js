@@ -22,6 +22,8 @@ import { dashboardView, hubView } from './views/dashboard.js';
 import { setup as setupReminders } from './notify.js';
 import { compteView } from './views/compte.js';
 import { rejoindreView } from './views/groupe.js';
+import { bienvenueView, bienvenueVue, garderSuite } from './views/bienvenue.js';
+import { getAI, readyProviders } from './ai.js';
 import { startSync, handleAuthHash, status as syncStatus } from './sync.js';
 import { receivedPhoto, processPendingPhotos } from './views/photo.js';
 import { reparerList, reparerNew, reparationView } from './views/reparer.js';
@@ -67,6 +69,7 @@ const ROUTES = [
   [/^incidents$/, incidentsView, 'outils'],
   [/^compte$/, compteView, 'reglages'],
   [/^rejoindre$/, rejoindreView, 'ateliers'],
+  [/^bienvenue$/, bienvenueView, 'accueil'],
   [/^reparer$/, reparerList, 'outils'],
   [/^reparer\/nouveau$/, reparerNew, 'outils'],
   [/^reparation\/([\w-]+)$/, split(reparerList, reparationView, '#/reparation/'), 'outils'],
@@ -163,6 +166,11 @@ watchDiagrams();
 if (new URLSearchParams(location.search).has('demo')) await import('../dev/demo.js');
 await startI18n();
 await startSync();
+// Première ouverture (aucune IA, aucun atelier) : la bienvenue d'abord, l'invitation éventuelle ensuite.
+if (!bienvenueVue() && /^#?\/?($|rejoindre)/.test(location.hash) && !readyProviders(await getAI()).length && !(await dbAll('ateliers')).length) {
+  if (location.hash.startsWith('#/rejoindre')) garderSuite(location.hash);
+  history.replaceState(null, '', '#/bienvenue');
+}
 render();
 setupReminders();
 

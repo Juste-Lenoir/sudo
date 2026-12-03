@@ -6,6 +6,7 @@ import { DOMAINS } from '../domains.js';
 import { statusOf } from './verif.js';
 import { summary, ringsSVG, RINGS, RING_COLORS } from '../progress.js';
 import { context, planFor, getDone, dstr, daysBetween } from '../plan.js';
+import { partageSheet, scanSheet } from '../partage.js';
 
 export async function homeView(v) {
   const [prof, ats, s, st, fiches, repairs] = await Promise.all([getProfile(), dbAll('ateliers'), getAI(), getStreak(), dbAll('carnet'), dbAll('repairs')]);
@@ -23,6 +24,27 @@ export async function homeView(v) {
   const cur = inProgress[0];
   const h = new Date().getHours();
   const hello = h < 18 ? 'Bonjour' : 'Bonsoir';
+  const partage = `<div class="row"><button class="btn grow" data-scanner>${icon('camera')}Rejoindre un atelier</button><button class="btn grow" data-partager>${icon('share')}Partager sudo</button></div>`;
+  const brancher = () => {
+    v.querySelector('[data-scanner]').onclick = scanSheet;
+    v.querySelector('[data-partager]').onclick = partageSheet;
+    paintIcons(v);
+  };
+  // Débutant (rien encore) : seulement l'essentiel.
+  if (!ats.length && !repairs.length && !fiches.length && !location.hash.includes('tout')) {
+    v.innerHTML = `<div class="stack" style="max-width:520px;margin:0 auto">
+      <h1 style="margin:0">${hello}${prof.prenom ? ' ' + esc(prof.prenom) : ''}</h1>
+      ${!ready.length ? `<div class="card stack" style="border:1px solid var(--brand)"><p style="margin:0">Il te manque une clé d'IA gratuite (2 minutes).</p><a class="btn primary" href="#/bienvenue">${icon('key')}Suivre le guide</a></div>` : ''}
+      <a class="btn primary big block" href="#/atelier/nouveau">${icon('plus')}Nouvel atelier</a>
+      <p class="small muted" style="margin:0;text-align:center">Prends la consigne du formateur en photo, dicte-la ou tape-la.</p>
+      ${partage}
+      <a class="btn ghost block" href="#/photo">${icon('camera')}Analyser une photo</a>
+      <button class="link" data-tout>Voir tout l'accueil</button>
+    </div>`;
+    v.querySelector('[data-tout]').onclick = () => { history.replaceState(null, '', '#/?tout'); window.dispatchEvent(new HashChangeEvent('hashchange')); };
+    brancher();
+    return;
+  }
   v.innerHTML = `
     <div class="small muted" style="text-transform:uppercase;letter-spacing:.4px">${new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
     <div class="row" style="margin-bottom:18px"><h1 style="margin:0">${hello}${prof.prenom ? ' ' + esc(prof.prenom) : ''}</h1><span class="grow"></span>
@@ -31,7 +53,7 @@ export async function homeView(v) {
       ${!ready.length ? `<div class="card stack" style="border:1px solid var(--brand)">
         <h2 style="margin:0">Connecte une IA gratuite</h2>
         <p class="muted" style="margin:0">Il faut une clé Gemini (gratuite, 2 minutes) pour que sudo lise tes consignes et tes photos.</p>
-        <a class="btn primary" href="#/reglages">${icon('key')}Ajouter une clé</a></div>` : ''}
+        <a class="btn primary" href="#/bienvenue">${icon('key')}Suivre le guide</a></div>` : ''}
       ${cur ? (() => {
         const done = cur.steps.filter(x => x.done).length;
         const next = cur.steps.find(x => !x.done);
@@ -58,6 +80,7 @@ export async function homeView(v) {
       })()}
       ${toCheck.length ? `<div><div class="label">Vérifications</div><div class="list">${toCheck.slice(0, 6).map(a => { const x = statusOf(a); return `<a class="item" href="#/verif/${a.id}"><span class="grow"><span class="t">${esc(a.title)}</span></span><span class="tag ${x.cls}">${x.label}${a.best != null ? ' · ' + a.best + '/20' : ''}</span></a>`; }).join('')}</div></div>` : ''}
     </div><div class="stack">
+      ${partage}
       <div class="quick">
         <a class="card row" style="flex-wrap:nowrap;color:var(--text)" href="#/atelier/nouveau">${icon('plus')}<div class="grow"><strong>Nouvel atelier</strong><div class="small muted">Consigne en photo, dictée ou texte</div></div></a>
         <a class="card row" style="flex-wrap:nowrap;color:var(--text)" href="#/photo">${icon('camera')}<div class="grow"><strong>Analyser une photo</strong><div class="small muted">Composant, câble, port, écran</div></div></a>
@@ -76,5 +99,5 @@ export async function homeView(v) {
     await put('ateliers', at);
     location.hash = '#/atelier/' + at.id;
   });
-  paintIcons(v);
+  brancher();
 }

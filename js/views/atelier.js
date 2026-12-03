@@ -12,6 +12,7 @@ import { statusOf } from './verif.js';
 import { analysePhoto } from './photo.js';
 import { syncGroup, memberName, myName } from '../group.js';
 import { marcheSheet, verifierSheet, bugSheet, laboSheet, preparer, autoPreparer } from '../guide.js';
+import { visite } from '../visite.js';
 import { groupSheet, groupPane, addNote, groupRapport } from './groupe.js';
 
 const VIEWS = [['etabli', 'Établi', 'columns'], ['focus', 'Focus', 'focus'], ['chat', 'Conversation', 'chat']];
@@ -170,7 +171,7 @@ export async function atelierView(v, id) {
         ${claireBox()}
         ${at.analysis?.reformulation ? `<div class="card small">${esc(at.analysis.reformulation)}</div>` : ''}
         ${clarifyBox()}
-        ${at.steps.length ? `<div class="row" style="flex-wrap:wrap"><button class="btn sm" data-prep>${prepLabel()}</button><button class="btn sm" data-labo>${icon('wrench')}Mon labo</button></div>` : ''}
+        ${at.steps.length ? `<div class="row" style="flex-wrap:wrap"><button class="btn sm" data-prep>${prepLabel()}</button><button class="btn sm" data-labo>${icon('wrench')}Mon labo</button><button class="btn sm" data-grp>${icon('users')}Inviter</button></div>` : ''}
         <div class="steps" data-steps>${at.steps.map((s, i) => stepCard(s, i, i === openStep)).join('')}</div>
         ${recapHTML(at)}
         ${doneCount() === at.steps.length && at.steps.length ? `<a class="btn primary big block" href="#/verif/${at.id}">${icon('play')}Vérification par le formateur</a>` : `<a class="btn ghost block" href="#/verif/${at.id}">Vérification par le formateur</a>`}
@@ -432,19 +433,26 @@ export async function atelierView(v, id) {
   }
 
   function menu() {
-    const sh = sheet(`<h2>${esc(at.title)}</h2><div class="list">
-      <button class="item" data-a="verif">${icon('play')}<span class="grow">Vérification par le formateur</span></button>
+    const sh = sheet(`<h2>${esc(at.title)}</h2>
+    <div class="label">Pendant le TP</div><div class="list">
       <button class="item" data-a="prep">${icon('file')}<span class="grow">Préparer l'atelier (toutes les marches à suivre)</span></button>
       <button class="item" data-a="labo">${icon('wrench')}<span class="grow">Mon labo (mes vraies valeurs)</span></button>
-      <button class="item" data-a="rapport">${icon('file')}<span class="grow">Compte rendu de TP</span></button>
-      <button class="item" data-a="fiches">${icon('list')}<span class="grow">Créer des fiches pour le carnet</span></button>
-      <button class="item" data-a="fichefull">${icon('file')}<span class="grow">Fiche complète de l'atelier (pour le refaire)</span></button>
-      <button class="item" data-a="examen">${icon('play')}<span class="grow">Examen blanc chronométré</span></button>
-      <button class="item" data-a="incident">${icon('wrench')}<span class="grow">Noter un incident rencontré</span></button>
       <button class="item" data-a="claire">${icon('bulb')}<span class="grow">${at.claire ? 'Réexpliquer l\'atelier plus simplement' : 'Expliquer l\'atelier simplement'}</span></button>
       <button class="item" data-a="explain">${icon('bulb')}<span class="grow">${at.steps.some(s => s.explication) ? 'Régénérer' : 'Générer'} les explications des étapes</span></button>
-      <button class="item" data-a="groupe">${icon('chat')}<span class="grow">${at.group ? 'Groupe : membres et invitation' : 'Travailler en groupe'}</span></button>
       <button class="item" data-a="consigne">${icon('image')}<span class="grow">Revoir la consigne d'origine</span></button>
+      <button class="item" data-a="incident">${icon('wrench')}<span class="grow">Noter un incident rencontré</span></button>
+    </div>
+    <div class="label">Après le TP</div><div class="list">
+      <button class="item" data-a="verif">${icon('play')}<span class="grow">Vérification par le formateur</span></button>
+      <button class="item" data-a="rapport">${icon('file')}<span class="grow">Compte rendu de TP</span></button>
+      <button class="item" data-a="fichefull">${icon('file')}<span class="grow">Fiche complète de l'atelier (pour le refaire)</span></button>
+      <button class="item" data-a="fiches">${icon('list')}<span class="grow">Créer des fiches pour le carnet</span></button>
+      <button class="item" data-a="examen">${icon('play')}<span class="grow">Examen blanc chronométré</span></button>
+    </div>
+    <div class="label">À plusieurs</div><div class="list">
+      <button class="item" data-a="groupe">${icon('chat')}<span class="grow">${at.group ? 'Inviter et voir les membres' : 'Inviter un camarade (QR code)'}</span></button>
+    </div>
+    <div class="label">Gérer</div><div class="list">
       <button class="item" data-a="rename">${icon('wrench')}<span class="grow">Renommer</span></button>
       <button class="item" data-a="delete" style="color:var(--err)">${icon('trash')}<span class="grow">Supprimer l'atelier</span></button>
     </div>`);
@@ -546,6 +554,8 @@ export async function atelierView(v, id) {
   };
 
   render();
+
+  if (at.steps.length && at.view === 'etabli') visite();
 
   // Nouvel atelier : tout se prépare tout seul pendant qu'on lit le plan.
   if (at.autoPrep && at.steps.length) {

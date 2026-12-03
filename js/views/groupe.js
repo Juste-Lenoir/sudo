@@ -1,5 +1,6 @@
 // Interface des ateliers en groupe : rejoindre, inviter, membres et rôles, notes, qui a fait quoi, compte rendu.
-import { getProfile, uid } from '../store.js';
+import { getProfile, uid, dbAll } from '../store.js';
+import { scanSheet, dessinerQR, envoyer } from '../partage.js';
 import { chat } from '../ai.js';
 import { md } from '../md.js';
 import { config, account } from '../sync.js';
@@ -12,19 +13,23 @@ const ago = ts => new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 
 export async function rejoindreView(v) {
   const p = params();
   const inv = p.s ? parseInvite(p.s) : null;
+  const deja = p.c && (await dbAll('ateliers')).find(a => a.group?.code === String(p.c).toUpperCase());
+  if (deja) { toast('Tu es déjà dans cet atelier'); location.replace('#/atelier/' + deja.id); return; }
   const own = await config();
   const prof = await getProfile();
   v.innerHTML = `
-    <div class="row" style="margin-bottom:12px"><a class="icon-btn" href="#/ateliers" aria-label="Retour">${icon('back')}</a><h1 style="margin:0">Rejoindre un groupe</h1></div>
+    <div class="row" style="margin-bottom:12px"><a class="icon-btn" href="#/ateliers" aria-label="Retour">${icon('back')}</a><h1 style="margin:0">${p.c ? 'Rejoindre cet atelier ?' : 'Rejoindre un atelier'}</h1></div>
+    ${p.c ? '' : `<button class="btn primary big" data-scan style="margin-bottom:12px">${icon('camera')}Scanner un QR code</button>`}
     <form class="card stack" style="max-width:520px" data-join>
       <p class="small muted" style="margin:0">Le créateur du groupe te donne un lien ou un code de 6 caractères. Tu gardes ta propre conversation avec l’assistant et ta propre vérification de fin d’atelier ; tes clés d’IA ne sont jamais partagées.</p>
       <label class="field">Code du groupe<input class="input mono" name="code" required maxlength="6" value="${esc(p.c || '')}" placeholder="ABC234" style="font-size:22px;letter-spacing:4px;text-transform:uppercase;max-width:200px" autocomplete="off"></label>
       <label class="field">Ton prénom (visible par le groupe)<input class="input" name="name" required value="${esc(prof.prenom)}"></label>
       ${!inv && !own ? '<p class="small" style="color:var(--hint);margin:0">Avec un code seul, il faut le lien d’invitation complet (il indique où se trouve le groupe). Demande au créateur de t’envoyer le lien.</p>' : ''}
       <div class="small" data-err style="color:var(--err)"></div>
-      <button class="btn primary big" type="submit" ${!inv && !own ? 'disabled' : ''}>Rejoindre</button>
+      <div class="row"><button class="btn primary big grow" type="submit" ${!inv && !own ? 'disabled' : ''}>Rejoindre</button><a class="btn ghost" href="#/">Non merci</a></div>
     </form>`;
   paintIcons(v);
+  $('[data-scan]', v)?.addEventListener('click', scanSheet);
   $('[data-join]', v).onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target), err = $('[data-err]', v), btn = e.target.querySelector('[type=submit]');
@@ -59,6 +64,8 @@ export async function groupSheet(at, onChange) {
   const members = at.gmembers || [];
   const sh = sheet(`<div class="row"><h2 style="margin:0">Groupe</h2><span class="grow"></span><button class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></div>
     <div class="card stack" style="background:var(--raised);margin-top:10px">
+      <p class="small" style="margin:0"><strong>Invitation à l’atelier « ${esc(at.title)} ».</strong> Ton camarade ouvre sudo → « Rejoindre un atelier » → scanne ce code.</p>
+      <div class="qr" data-qr></div>
       <div class="small muted">Code d’invitation</div>
       <div class="mono" style="font-size:34px;letter-spacing:6px;color:var(--brand)">${esc(at.group.code)}</div>
       <div class="row"><button class="btn sm primary" data-share>${icon('share')}Envoyer le lien</button><button class="btn sm" data-cplink>${icon('copy')}Copier le lien</button></div>
@@ -68,10 +75,10 @@ export async function groupSheet(at, onChange) {
     <div class="list" style="background:var(--raised)">${members.map(m => `<div class="item"><div class="grow" style="min-width:0"><div class="t">${esc(m.name || '?')}${m.user_id === me ? ' <span class="muted small">(toi)</span>' : ''}</div>
       ${m.user_id === me || at.group.owner ? `<input class="input sm" data-role="${m.user_id}" value="${esc(m.role)}" placeholder="Rôle (ex. : câblage, config du switch)" style="margin-top:6px">` : `<div class="s">${esc(m.role || 'pas de rôle')}</div>`}</div></div>`).join('')}</div>
     <div class="row" style="margin-top:14px"><button class="btn ghost danger" data-leave>Quitter le groupe</button></div>`);
+  dessinerQR($('[data-qr]', sh.el), link);
   $('[data-share]', sh.el).onclick = async () => {
     const text = `Rejoins mon atelier « ${at.title} » sur sudo (code ${at.group.code}) :`;
-    if (navigator.share) { try { await navigator.share({ title: 'Atelier sudo', text, url: link }); } catch { /* annulé */ } }
-    else copy(link);
+    await envoyer('Atelier sudo', text, link);
   };
   $('[data-cplink]', sh.el).onclick = () => copy(link);
   sh.el.addEventListener('change', async e => {
