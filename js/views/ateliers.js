@@ -83,6 +83,7 @@ export async function atelierNew(v) {
       const prof = await getProfile();
       const a = await askJSON({ system: base(prof), prompt: analyse(at), images, task: 'best', onInfo: toast });
       applyAnalysis(at, a);
+      at.autoPrep = true; // marches à suivre et « Mon labo » préparés à l'ouverture
       await put('ateliers', at);
       location.hash = '#/atelier/' + at.id;
     } catch (e) {

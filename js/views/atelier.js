@@ -11,7 +11,7 @@ import { $, $$, esc, toast, icon, copy, download, slug, domainTag, sheet, pickIm
 import { statusOf } from './verif.js';
 import { analysePhoto } from './photo.js';
 import { syncGroup, memberName, myName } from '../group.js';
-import { marcheSheet, verifierSheet, bugSheet, laboSheet, preparer } from '../guide.js';
+import { marcheSheet, verifierSheet, bugSheet, laboSheet, preparer, autoPreparer } from '../guide.js';
 import { groupSheet, groupPane, addNote, groupRapport } from './groupe.js';
 
 const VIEWS = [['etabli', 'Établi', 'columns'], ['focus', 'Focus', 'focus'], ['chat', 'Conversation', 'chat']];
@@ -158,7 +158,8 @@ export async function atelierView(v, id) {
   }
 
   // ---------- Établi ----------
-  const prepLabel = () => { const n = at.steps.filter(s => s.marche).length; return `${icon('file')}Préparer l'atelier${n ? ` · ${n}/${at.steps.length}` : ''}`; };
+  let auto = false; // préparation automatique en cours
+  const prepLabel = () => { const n = at.steps.filter(s => s.marche).length; if (auto) return `<span class="typing"></span> Préparation ${n}/${at.steps.length}…`; return `${icon('file')}Préparer l'atelier${n ? ` · ${n}/${at.steps.length}` : ''}`; };
   let openStep = null;
   function etabli() {
     const c = curIdx();
@@ -453,7 +454,7 @@ export async function atelierView(v, id) {
       sh.close();
       if (a === 'verif') location.hash = '#/verif/' + at.id;
       if (a === 'rapport') genRapport();
-      if (a === 'prep') preparer(aide());
+      if (a === 'prep') auto ? toast('Préparation déjà en cours') : preparer(aide());
       if (a === 'labo') laboSheet(aide());
       if (a === 'groupe') groupSheet(at, () => render(true));
       if (a === 'fiches') genFiches();
@@ -503,7 +504,7 @@ export async function atelierView(v, id) {
     if (d.marche) return marcheSheet(aide(), +d.marche);
     if (d.check) return verifierSheet(aide(), +d.check);
     if (d.bug) { addStepCard(at, at.steps[+d.bug]); return bugSheet(aide(), +d.bug); }
-    if (d.prep !== undefined) return preparer(aide());
+    if (d.prep !== undefined) return auto ? toast('Préparation déjà en cours') : preparer(aide());
     if (d.labo !== undefined) return laboSheet(aide());
     if (d.tab) { tab = d.tab; $$('[data-tab]', v).forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab); }); paintTools(); return; }
     if (d.showcmd) { const s = at.steps[+d.showcmd]; s.showCmd = true; s.hint = Math.max(s.hint || 0, 2); await save(); paintTools(); return; }
@@ -545,6 +546,17 @@ export async function atelierView(v, id) {
   };
 
   render();
+
+  // Nouvel atelier : tout se prépare tout seul pendant qu'on lit le plan.
+  if (at.autoPrep && at.steps.length) {
+    const ac = new AbortController();
+    const quitter = () => { if (!location.hash.startsWith('#/atelier/' + at.id)) { ac.abort(); window.removeEventListener('hashchange', quitter); } };
+    window.addEventListener('hashchange', quitter);
+    const maj = () => { const b = $('[data-prep]', v); if (b) b.innerHTML = prepLabel(); };
+    auto = true;
+    maj();
+    autoPreparer(aide(), ac.signal, maj).finally(() => { auto = false; maj(); window.removeEventListener('hashchange', quitter); });
+  }
 
   // Groupe : nouvelles des autres toutes les 5 s (page visible). Mes appareils : rechargement si l'atelier change ailleurs.
   if (at.group) groupSync(true);

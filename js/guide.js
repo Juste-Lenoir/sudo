@@ -12,7 +12,15 @@ const secret = nom => /mot de passe|password|passwd|\bmdp\b|\bpin\b|\bclé\b|sec
 
 // ---------- Marche à suivre ----------
 // Écrit la procédure d'une étape et la garde dans l'atelier (relisible sans réseau).
-async function ecrireMarche({ at, prof, save }, i, { onDelta, signal } = {}) {
+// Une seule écriture à la fois par étape : les autres demandes attendent la même.
+const encours = new Map();
+function ecrireMarche(ctx, i, opts) {
+  const cle = ctx.at.id + ':' + i;
+  let p = encours.get(cle);
+  if (!p) { p = rediger(ctx, i, opts).finally(() => encours.delete(cle)); encours.set(cle, p); }
+  return p;
+}
+async function rediger({ at, prof, save }, i, { onDelta, signal } = {}) {
   const titre = at.steps[i].titre, labo = sig(at);
   const r = await chat({ system: guideSystem(prof, at), task: 'best', onInfo: toast, signal, onDelta, messages: [{ role: 'user', text: marche(at, i) }] });
   if (r.aborted || r.text.includes('_Réponse interrompue')) throw new Error('Réponse coupée, réessaie.');
@@ -56,6 +64,55 @@ export function marcheSheet(ctx, i) {
   };
   redo.onclick = gen;
   at.steps[i].marche ? show() : gen();
+}
+
+// Les valeurs trouvées par l'IA complètent « Mon labo » sans écraser ce qui est saisi.
+function completerLabo(list, valeurs) {
+  let n = 0;
+  for (const x of valeurs || []) {
+    if (!x?.nom || !x.valeur || secret(x.nom)) continue;
+    const f = list.find(y => y.nom.toLowerCase() === String(x.nom).toLowerCase());
+    if (!f) { list.push({ nom: String(x.nom), valeur: String(x.valeur) }); n++; } else if (!f.valeur) { f.valeur = String(x.valeur); n++; }
+  }
+  return n;
+}
+const chercherLabo = ({ at, prof }, signal) => askJSON({
+  system: guideSystem(prof, at), prompt: relever(at), task: 'best', onInfo: toast, signal,
+  images: [...(at.consigne.images || []), ...(at.photos || []).map(p => p.src)].slice(-4),
+});
+
+// À la création de l'atelier : « Mon labo » puis toutes les marches à suivre, en arrière-plan.
+// S'arrête si on quitte l'atelier, et reprend à la prochaine ouverture.
+export async function autoPreparer(ctx, signal, onProgress) {
+  const { at, save } = ctx;
+  try {
+    if (!at.labo?.length) {
+      onProgress(0);
+      try {
+        const r = await chercherLabo(ctx, signal);
+        if (signal.aborted) return;
+        const list = at.labo?.length ? at.labo : [];
+        if (completerLabo(list, r.valeurs)) { at.labo = list; await save(); }
+      } catch (e) { if (signal.aborted) return; /* pas de valeurs : les marches se font quand même */ }
+    }
+    for (let i = 0; i < at.steps.length; i++) {
+      if (signal.aborted) return;
+      if (at.steps[i].marche) continue;
+      onProgress(i);
+      try { await ecrireMarche(ctx, i, { signal }); }
+      catch (e) {
+        if (signal.aborted) return;
+        if (e.name !== 'AbortError') throw e;
+        await ecrireMarche(ctx, i, { signal }); // fenêtre fermée pendant qu'elle écrivait : on la reprend
+      }
+    }
+    toast('Atelier prêt : toutes les marches à suivre sont enregistrées');
+  } catch (e) {
+    if (signal.aborted) return;
+    toast('Préparation interrompue. Touche « Préparer l\'atelier » pour finir. ' + e.message, 6000);
+  }
+  delete at.autoPrep;
+  await save();
 }
 
 // Prépare d'un coup toutes les marches à suivre (la veille, chez soi).
@@ -207,15 +264,9 @@ export function laboSheet(ctx) {
     btn.disabled = true;
     toast('Je cherche tes valeurs dans la consigne, les relevés et les photos…');
     try {
-      const images = [...(at.consigne.images || []), ...(at.photos || []).map(p => p.src)].slice(-4);
-      const r = await askJSON({ system: guideSystem(prof, at), prompt: relever(at), images, task: 'best', onInfo: toast });
+      const r = await chercherLabo(ctx);
       const list = lire();
-      let n = 0;
-      for (const x of r.valeurs || []) {
-        if (!x?.nom || !x.valeur || secret(x.nom)) continue;
-        const f = list.find(y => y.nom.toLowerCase() === String(x.nom).toLowerCase());
-        if (!f) { list.push({ nom: String(x.nom), valeur: String(x.valeur) }); n++; } else if (!f.valeur) { f.valeur = String(x.valeur); n++; }
-      }
+      const n = completerLabo(list, r.valeurs);
       box.innerHTML = list.map(line).join('');
       toast(n ? `${n} valeur${n > 1 ? 's' : ''} trouvée${n > 1 ? 's' : ''} : vérifie puis enregistre` : 'Rien de nouveau trouvé');
     } catch (err) { toast(err.message, 5000); }
