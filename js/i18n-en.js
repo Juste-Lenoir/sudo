@@ -1079,5 +1079,15 @@ export const EN = {
  "Langue": "Language",
  "Hors ligne": "Offline",
  "relais": "fallback",
- "Quiz sans IA": "Quiz without AI"
+ "Quiz sans IA": "Quiz without AI",
+ "Afficher le QR": "Show QR code",
+ "Scanner le QR": "Scan QR code",
+ "QR code pour l'iPhone": "QR code for the iPhone",
+ "Adresse Tailscale de ton Mac": "Your Mac's Tailscale address",
+ "Sur l'iPhone : Réglages → Ollama → « Scanner le QR ».": "On the iPhone: Settings → Ollama → “Scan QR code”.",
+ "Colle l'adresse https://….ts.net de ton Mac (pas localhost).": "Paste your Mac's https://….ts.net address (not localhost).",
+ "Scanner l'adresse d'Ollama": "Scan the Ollama address",
+ "Vise le QR code affiché par sudo sur ton Mac (Réglages → Ollama).": "Aim at the QR code shown by sudo on your Mac (Settings → Ollama).",
+ "Ce QR code ne contient pas une adresse d'Ollama.": "This QR code does not contain an Ollama address.",
+ "La caméra ne s'ouvre pas (autorisation refusée ?). Prends une photo du QR.": "The camera won't open (permission denied?). Take a photo of the QR code."
 };

@@ -67,7 +67,7 @@ export async function getAI() {
     if (RETIRED.includes(sp.model)) delete sp.model;
     if (p.id === 'ollama' && sp.model === 'llama3.2') delete sp.model; // ancien défaut, pas installé
     s.providers[p.id] = {
-      enabled: !!sp.enabled, key: sp.key || '', model: sp.model || p.model, base: sp.base || p.base,
+      enabled: !!sp.enabled, key: sp.key || '', model: sp.model || p.model, base: sp.base || p.base, telephone: sp.telephone || '',
       priceIn: sp.priceIn ?? p.priceIn ?? 0, priceOut: sp.priceOut ?? p.priceOut ?? 0,
       rpd: sp.rpd ?? p.limits.rpd ?? null, tpd: sp.tpd ?? p.limits.tpd ?? null,
     };

@@ -6,7 +6,7 @@ import { $, esc, toast, icon, download, paintIcons } from '../ui.js';
 import { account, status } from '../sync.js';
 import { stText } from './compte.js';
 import { guideRepliable } from '../cles.js';
-import { partageSheet } from '../partage.js';
+import { partageSheet, adresseQRSheet, scanAdresseSheet } from '../partage.js';
 
 export async function settingsView(v) {
   const prof = await getProfile();
@@ -27,7 +27,8 @@ export async function settingsView(v) {
         <label class="check" style="padding:0"><input type="checkbox" data-k="enabled" ${c.enabled ? 'checked' : ''}><span>Activer</span></label>
         ${p.noKey ? '' : `<label class="field">Clé API<input class="input mono" type="password" data-k="key" value="${esc(c.key)}" autocomplete="off" spellcheck="false" placeholder="colle ta clé ici"></label>`}
         ${p.local ? `<label class="field">Adresse d'Ollama<input class="input mono" data-k="base" value="${esc(c.base)}" placeholder="http://localhost:11434/v1" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
-        <p class="small muted" style="margin:0">Sur le Mac seul, laisse tel quel. Pour l'utiliser depuis ton iPhone, mets l'adresse Tailscale de ton Mac (https://….ts.net).</p>` : ''}
+        <p class="small muted" style="margin:0">Sur le Mac seul, laisse tel quel. Pour l'utiliser depuis ton iPhone, mets l'adresse Tailscale de ton Mac (https://….ts.net).</p>
+        <div class="row"><button class="btn sm ghost" data-qrshow>${icon('share')}Afficher le QR</button><button class="btn sm" data-qrscan>${icon('camera')}Scanner le QR</button></div>` : ''}
         <div class="row" style="align-items:flex-end">
           <label class="field grow">Modèle<input class="input mono" data-k="model" value="${esc(c.model)}" list="ml-${p.id}" spellcheck="false"><datalist id="ml-${p.id}"></datalist></label>
           <button class="btn sm ghost" data-list>Lister</button><button class="btn sm" data-test>Tester</button>
@@ -132,6 +133,19 @@ export async function settingsView(v) {
     const card = e.target.closest('[data-p]');
     if (!card) return;
     const id = card.dataset.p, res = $('[data-res]', card);
+    const c = s.providers[id];
+    if (e.target.closest('[data-qrshow]')) {
+      const actuelle = /\/\/(localhost|127\.0\.0\.1)[:/]/.test(c.base) ? '' : c.base;
+      adresseQRSheet(c.telephone || actuelle, async a => { c.telephone = a; await persist(); });
+    }
+    if (e.target.closest('[data-qrscan]')) scanAdresseSheet(async a => {
+      c.base = a;
+      c.enabled = true;
+      await persist();
+      await settingsView(v);
+      v.querySelector(`[data-p="${id}"]`).open = true;
+      toast('Enregistré');
+    });
     if (e.target.closest('[data-test]')) {
       res.textContent = 'Test en cours…';
       try { const r = await testProvider(id); res.innerHTML = `<span style="color:var(--brand)">Ça marche : « ${esc(r.slice(0, 40))} »</span>`; }

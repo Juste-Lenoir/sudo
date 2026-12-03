@@ -58,19 +58,72 @@ export function lireInvitation(texte) {
   } catch { return null; }
 }
 
+// ---------- Adresse d'Ollama par QR code (Mac → iPhone) ----------
+export function lireAdresse(texte) {
+  try {
+    const u = new URL(texte.trim());
+    if (!/^https?:$/.test(u.protocol) || u.username || u.password || u.search || u.hash) return null;
+    return u.origin + u.pathname.replace(/\/+$/, '').replace(/\/v1$/, '') + '/v1';
+  } catch { return null; }
+}
+const locale = a => ['localhost', '127.0.0.1', '[::1]'].includes(new URL(a).hostname);
+
+export function adresseQRSheet(depart, memoriser) {
+  const sh = sheet(`${head("QR code pour l'iPhone")}
+    <label class="field">Adresse Tailscale de ton Mac<input class="input mono" data-adr value="${esc(depart)}" placeholder="https://….ts.net" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+    <div class="qr" data-qr hidden></div>
+    <p class="small muted" data-msg role="status"></p>`);
+  const champ = $('[data-adr]', sh.el), qr = $('[data-qr]', sh.el), msg = $('[data-msg]', sh.el);
+  const maj = () => {
+    let t = champ.value.trim();
+    if (t && !/^https?:\/\//i.test(t)) t = 'https://' + t;
+    const a = t && lireAdresse(t);
+    const bonne = a && !locale(a);
+    qr.hidden = !bonne;
+    msg.textContent = bonne ? "Sur l'iPhone : Réglages → Ollama → « Scanner le QR »." : "Colle l'adresse https://….ts.net de ton Mac (pas localhost).";
+    if (bonne) { dessinerQR(qr, a); memoriser(a); }
+  };
+  champ.onchange = maj;
+  maj();
+}
+
+export function scanAdresseSheet(appliquer) {
+  scanSheet({
+    titre: 'Scanner l\'adresse d\'Ollama',
+    texte: 'Vise le QR code affiché par sudo sur ton Mac (Réglages → Ollama).',
+    refus: 'Ce QR code ne contient pas une adresse d\'Ollama.',
+    echec: 'La caméra ne s\'ouvre pas (autorisation refusée ?). Prends une photo du QR.',
+    code: false,
+    lire: lireAdresse,
+    // L'adresse reçoit tes questions : on la montre avant de l'enregistrer.
+    trouve: a => { if (confirm('Utiliser cette adresse pour Ollama ?\n' + a)) appliquer(a); },
+  });
+}
+
 // ---------- Scanner (caméra dans l'app) ----------
-export function scanSheet() {
+const INVITATION = {
+  titre: 'Rejoindre un atelier',
+  texte: 'Vise le QR code d\'invitation affiché sur le téléphone ou l\'ordinateur de ton camarade.',
+  refus: 'Ce QR code n\'est pas une invitation à un atelier.',
+  echec: 'La caméra ne s\'ouvre pas (autorisation refusée ?). Prends une photo du QR, ou tape le code.',
+  code: true,
+  lire: lireInvitation,
+  trouve: cible => { location.hash = cible; },
+};
+
+export function scanSheet(options = {}) {
+  const o = { ...INVITATION, ...options };
   let flux = null, fini = false, timer = null;
   const stop = () => { fini = true; clearTimeout(timer); flux?.getTracks().forEach(t => t.stop()); flux = null; };
-  const sh = sheet(`${head('Rejoindre un atelier')}
-    <p class="small muted">Vise le QR code d'invitation affiché sur le téléphone ou l'ordinateur de ton camarade.</p>
+  const sh = sheet(`${head(o.titre)}
+    <p class="small muted">${esc(o.texte)}</p>
     <div class="scan"><video playsinline muted autoplay></video></div>
     <p class="small" data-msg role="status"></p>
-    <div class="row"><label class="btn">${icon('image')}Photo du QR<input type="file" accept="image/*" data-file hidden></label><a class="btn ghost" href="#/rejoindre" data-code>Taper le code</a></div>`, { onClose: stop });
+    <div class="row"><label class="btn">${icon('image')}Photo du QR<input type="file" accept="image/*" data-file hidden></label>${o.code ? '<a class="btn ghost" href="#/rejoindre" data-code>Taper le code</a>' : ''}</div>`, { onClose: stop });
   const video = $('video', sh.el), msg = $('[data-msg]', sh.el);
   const canvas = document.createElement('canvas');
 
-  // Cherche un QR dans une image ou une trame vidéo ; true si l'invitation est trouvée.
+  // Cherche un QR dans une image ou une trame vidéo ; true si le QR attendu est trouvé.
   const chercher = (source, w, h) => {
     const k = Math.min(1, 900 / Math.max(w, h));
     canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
@@ -79,10 +132,10 @@ export function scanSheet() {
     const d = ctx.getImageData(0, 0, canvas.width, canvas.height);
     const r = window.jsQR(d.data, d.width, d.height);
     if (!r?.data) return false;
-    const cible = lireInvitation(r.data);
-    if (!cible) { msg.textContent = 'Ce QR code n\'est pas une invitation à un atelier.'; return false; }
+    const cible = o.lire(r.data);
+    if (!cible) { msg.textContent = o.refus; return false; }
     stop(); sh.close();
-    location.hash = cible;
+    o.trouve(cible);
     return true;
   };
   const boucle = () => {
@@ -92,7 +145,7 @@ export function scanSheet() {
     timer = setTimeout(boucle, 200);
   };
 
-  $('[data-code]', sh.el).onclick = () => { stop(); sh.close(); };
+  if (o.code) $('[data-code]', sh.el).onclick = () => { stop(); sh.close(); };
   $('[data-file]', sh.el).onchange = async e => {
     const f = e.target.files[0];
     if (!f) return;
@@ -118,7 +171,7 @@ export function scanSheet() {
       boucle();
     } catch {
       $('.scan', sh.el).hidden = true;
-      msg.textContent = 'La caméra ne s\'ouvre pas (autorisation refusée ?). Prends une photo du QR, ou tape le code.';
+      msg.textContent = o.echec;
     }
   })();
 }
