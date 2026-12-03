@@ -15,6 +15,7 @@ import { terminalView } from './views/terminal.js';
 import { subnetView } from './views/subnet.js';
 import { carnetView, ficheView } from './views/carnet.js';
 import { memoView } from './views/memo.js';
+import { pullToRefresh } from './pull.js';
 import { examenView } from './views/examen.js';
 import { incidentsView } from './views/incidents.js';
 import { dashboardView, hubView } from './views/dashboard.js';
@@ -185,6 +186,7 @@ window.addEventListener('sync-status', e => paintSync(e.detail));
 paintSync(syncStatus());
 
 // Application installable + hors ligne
+pullToRefresh();
 if ('serviceWorker' in navigator && location.protocol !== 'file:' && !location.search.includes('demo')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }

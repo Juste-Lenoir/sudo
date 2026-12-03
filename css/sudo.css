@@ -572,3 +572,11 @@ svg.i.sm { width: 1em; height: 1em; vertical-align: -.15em; margin-right: 3px; }
   .split-list .stack, .split-list [style*="max-width"] { max-width: none !important; }
   .split-list a.item.on { background: var(--raised); box-shadow: inset 3px 0 0 var(--brand); }
 }
+
+/* Tirer pour actualiser (app installée) */
+html.installee, html.installee body { overscroll-behavior-y: contain; }
+.pull { position: fixed; z-index: 60; left: 50%; top: calc(env(safe-area-inset-top) - 40px); width: 36px; height: 36px; border-radius: 50%; background: #171717; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; opacity: 0; transform: translate(-50%, 0); pointer-events: none; }
+.pull span { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #737373; border-top-color: transparent; }
+.pull.pret span { border-color: #4ADE80; border-top-color: transparent; }
+.pull.tourne span { animation: pull-tour .7s linear infinite; }
+@keyframes pull-tour { to { transform: rotate(360deg); } }
