@@ -36,6 +36,8 @@ export const PROVIDERS = [
     keyUrl: 'https://platform.openai.com/api-keys', help: "Payée à l'usage (séparée de ChatGPT Plus). Vérifie le modèle avec « Lister »." },
 ];
 const FIRST_TOKEN_MS = 35000;
+// Une IA sur le Mac charge d'abord le modèle en mémoire : on lui laisse 3 minutes.
+const FIRST_TOKEN_LOCAL_MS = 180000;
 const readSlow = () => { try { return JSON.parse(sessionStorage.getItem('sudo-slow') || '{}'); } catch { return {}; } };
 const markSlow = m => { try { const x = readSlow(); x[m] = Date.now() + 15 * 60e3; sessionStorage.setItem('sudo-slow', JSON.stringify(x)); } catch {} };
 // Modèle Gemini dont le quota du jour est épuisé : mis de côté jusqu'à la remise à zéro (gardé même si l'app se ferme).
@@ -331,7 +333,7 @@ export async function callOne(id, { system, messages, onDelta = () => {}, signal
     const onAbort = () => ac.abort();
     signal?.addEventListener('abort', onAbort);
     let slow = false;
-    const timer = setTimeout(() => { if (!got) { slow = true; ac.abort(); } }, FIRST_TOKEN_MS);
+    const timer = setTimeout(() => { if (!got) { slow = true; ac.abort(); } }, p.local ? FIRST_TOKEN_LOCAL_MS : FIRST_TOKEN_MS);
     try {
       rl = await caller(p, { ...cfg, model }, system, msgs, t => { got += t; onDelta(t); }, ac.signal);
       used = model;
