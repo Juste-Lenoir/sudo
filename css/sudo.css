@@ -639,3 +639,7 @@ html.installee, html.installee body { overscroll-behavior-y: contain; }
 .sous-d { padding: 0 12px 10px 48px; font-size: 14px; }
 .sous-sec { margin-top: 8px; }
 .sous-sec > summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--brand); padding: 6px 0; }
+.sous-aide { color: var(--muted, #888); margin: 0 0 8px; }
+.sous-aide b { color: var(--brand); }
+.btn.pulse { animation: sous-pulse 1.2s ease-in-out 3; }
+@keyframes sous-pulse { 50% { box-shadow: 0 0 0 6px rgba(80, 220, 140, .35); } }

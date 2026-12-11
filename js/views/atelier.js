@@ -167,7 +167,7 @@ export async function atelierView(v, id) {
       <button class="step-row" data-toggle="${i}" aria-expanded="${open}">
         <span class="num">${s.done ? icon('check') : i + 1}</span>
         <span class="step-title">${esc(s.titre)}${s.groupe ? `<span class="small muted" style="display:block;font-weight:400">${esc(s.groupe)}</span>` : ''}${who(s)}</span>
-        ${res ? `<span class="step-res">${esc(res)}</span>` : ''}
+        ${res ? `<span class="step-res">${esc(res)}</span>` : !s.done && avancement(s) ? `<span class="step-res step-av">${avancement(s)}</span>` : ''}
       </button>
       ${open ? `<div class="step-body">
         ${s.but ? `<div class="small muted">${esc(s.but)}</div>` : ''}
@@ -282,12 +282,31 @@ export async function atelierView(v, id) {
     }
     return { intro: intro.join('\n').trim(), sections };
   }
+  // Actions cochées : celles enregistrées, sinon tout si l'étape est terminée, sinon l'ancienne liste « à faire » si elle correspond.
+  const nbActions = s => s.marche ? decouper(s.marche).sections.reduce((n, x) => n + x.items.length, 0) : 0;
+  function faitDe(s, total = nbActions(s)) {
+    if (s.sousFait) return s.sousFait;
+    if (s.done) return Array(total).fill(true);
+    const f = s.faire || [];
+    return f.length === total && f.some(x => x.done) ? f.map(x => !!x.done) : [];
+  }
+  function avancement(s) {
+    const total = nbActions(s);
+    if (!total) return '';
+    const n = faitDe(s, total).slice(0, total).filter(Boolean).length;
+    return `${n}/${total}`;
+  }
   function marcheCompacte(s, i) {
     const { intro, sections } = decouper(s.marche);
     if (!sections.some(x => x.items.length)) return `<details class="sous-sec"><summary>Afficher la marche à suivre</summary><div class="md">${md(s.marche)}</div></details>`;
-    const fait = s.sousFait || [];
+    const total = sections.reduce((n, x) => n + x.items.length, 0);
+    const fait = faitDe(s, total);
+    const nFait = fait.slice(0, total).filter(Boolean).length;
+    const anciens = (s.faire || []).filter(f => f.done).length;
+    const ancienne = !s.sousFait && !s.done && anciens && (s.faire.length !== total)
+      ? `<details class="sous-sec" open><summary>Ce que tu avais déjà coché (${anciens}/${s.faire.length})</summary><div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div></details>` : '';
     let k = 0;
-    return (intro ? `<div class="md marche-ou">${md(intro)}</div>` : '') + sections.map(sec => {
+    return `<div class="sous-aide small"><b class="sous-compte">${nFait}/${total} fait${nFait > 1 ? 's' : ''}</b> · touche le rond quand une action est faite</div>${ancienne}` + (intro ? `<div class="md marche-ou">${md(intro)}</div>` : '') + sections.map(sec => {
       if (!sec.items.length) {
         const txt = sec.texte.join('\n').trim();
         return txt ? `<details class="sous-sec"><summary>${esc(sec.titre.replace(/\*/g, ''))}</summary><div class="md">${md(txt)}</div></details>` : '';
@@ -785,12 +804,22 @@ export async function atelierView(v, id) {
     if (d.sous) {
       e.preventDefault();
       const [i, j] = d.sous.split(':').map(Number), st = at.steps[i];
-      st.sousFait = st.sousFait || [];
+      const zone = t.closest('.marche-inline'), total = zone.querySelectorAll('[data-sous]').length;
+      st.sousFait = [...faitDe(st, total)];
       st.sousFait[j] = !st.sousFait[j];
       const ok = st.sousFait[j];
       t.classList.toggle('on', ok); t.innerHTML = ok ? icon('check') : j + 1; paintIcons(t);
       t.closest('.sous')?.classList.toggle('fait', ok);
+      const n = st.sousFait.slice(0, total).filter(Boolean).length;
+      const c = $('.sous-compte', zone); if (c) c.textContent = `${n}/${total} fait${n > 1 ? 's' : ''}`;
+      const r = $(`[data-toggle="${i}"] .step-av`, v); if (r) r.textContent = `${n}/${total}`;
       await save();
+      if (ok && n === total && !st.done) {
+        const b = $(`[data-done="${i}"]`, v);
+        b?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        b?.classList.add('pulse');
+        toast('Toutes les actions sont faites : vérifie le résultat puis touche « Étape terminée »', 5000);
+      }
       return;
     }
     if (d.view) { at.view = d.view; await save(); render(); window.scrollTo(0, 0); return; }
