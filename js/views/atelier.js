@@ -171,8 +171,7 @@ export async function atelierView(v, id) {
       </button>
       ${open ? `<div class="step-body">
         ${s.but ? `<div class="small muted">${esc(s.but)}</div>` : ''}
-        ${s.explication ? `<div class="small"><strong class="k-quoi">C'est quoi ?</strong> ${esc(s.explication)}</div>` : ''}
-        ${savoir(s)}
+        ${comprendre(s)}
         ${marcheBloc(s, i)}
         ${!s.marche && s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
         ${s.releves.length ? `<div><div style="font-weight:600;margin-bottom:8px">Note ce que tu obtiens</div><div class="grid2">${s.releves.map((r, j) => champRel(r, i, j)).join('')}</div>${remplirBtn(i)}</div>` : ''}
@@ -236,7 +235,7 @@ export async function atelierView(v, id) {
   // Elle est écrite une fois (à la création de l'atelier, ou à l'ouverture de l'étape) puis relue sans réseau.
   const enEcriture = new Map(), rate = new Set();
   function marcheBloc(s, i) {
-    if (s.marche) return `<div class="marche-inline"><div class="label" style="margin:0 0 6px">Marche à suivre</div><div class="md">${md(s.marche)}</div>${s.marcheLabo !== sig(at) ? '<p class="small" style="color:var(--hint)">« Mon labo » a changé depuis : touche « En grand » puis « Refaire » pour avoir tes valeurs.</p>' : ''}</div>`;
+    if (s.marche) return `<div class="marche-inline"><div class="label" style="margin:0 0 6px">Marche à suivre</div>${marcheCompacte(s, i)}${s.marcheLabo !== sig(at) ? '<p class="small" style="color:var(--hint)">« Mon labo » a changé depuis : touche « En grand » puis « Refaire » pour avoir tes valeurs.</p>' : ''}</div>`;
     const en = enEcriture.get(i);
     if (en != null) return `<div class="marche-inline" data-marche-zone="${i}">${en ? `<div class="md">${md(en, { streaming: true })}</div>` : '<p class="small muted"><span class="typing"></span> J\'écris la marche à suivre de cette étape…</p>'}</div>`;
     return `<div class="marche-inline" data-marche-zone="${i}"><button class="btn primary" data-ecrire="${i}">${icon('list')}${rate.has(i) ? 'Réessayer d\'écrire la marche à suivre' : 'Écrire la marche à suivre'}</button></div>`;
@@ -260,6 +259,51 @@ export async function atelierView(v, id) {
     if (!navigator.onLine) return;
     ecrireInline(i);
   }
+  // La marche à suivre en version courte : chaque action numérotée devient une ligne (son titre),
+  // que l'on déplie pour voir le détail (pourquoi, commandes) ; les rubriques de la fin sont repliées.
+  function decouper(texte) {
+    const lignes = String(texte).replace(/\r/g, '').split('\n');
+    const intro = [], sections = [];
+    let sec = null, item = null, fence = false;
+    for (const l of lignes) {
+      if (/^\s*```/.test(l)) fence = !fence;
+      const h = !fence && l.match(/^#{2,4}\s+(.+)/);
+      if (h) { sec = { titre: h[1].trim(), items: [], texte: [] }; sections.push(sec); item = null; continue; }
+      const n = !fence && l.match(/^(\d+)[.)]\s+(.*)/);
+      if (n && sec) {
+        let [t, ...reste] = n[2].split(/\s*(?:→|—|-)\s*(?=\*{0,2}(?:Pourquoi|Tu dois voir|Résultat|Astuce|Attention)\b)/i);
+        item = { titre: t.trim(), detail: reste.length ? ['→ ' + reste.join(' ')] : [] };
+        sec.items.push(item); continue;
+      }
+      const net = l.replace(/^ {1,4}/, '');
+      if (item) item.detail.push(net);
+      else if (sec) sec.texte.push(l);
+      else intro.push(l);
+    }
+    return { intro: intro.join('\n').trim(), sections };
+  }
+  function marcheCompacte(s, i) {
+    const { intro, sections } = decouper(s.marche);
+    if (!sections.some(x => x.items.length)) return `<details class="sous-sec"><summary>Afficher la marche à suivre</summary><div class="md">${md(s.marche)}</div></details>`;
+    const fait = s.sousFait || [];
+    let k = 0;
+    return (intro ? `<div class="md marche-ou">${md(intro)}</div>` : '') + sections.map(sec => {
+      if (!sec.items.length) {
+        const txt = sec.texte.join('\n').trim();
+        return txt ? `<details class="sous-sec"><summary>${esc(sec.titre.replace(/\*/g, ''))}</summary><div class="md">${md(txt)}</div></details>` : '';
+      }
+      const avant = sec.texte.join('\n').trim();
+      return `${sections.length > 1 && !/^étapes?$/i.test(sec.titre.trim()) ? `<div class="label" style="margin:10px 0 4px">${esc(sec.titre.replace(/\*/g, ''))}</div>` : ''}${avant ? `<div class="md small">${md(avant)}</div>` : ''}
+        <div class="sous-liste">${sec.items.map(it => {
+          const j = k++, ok = !!fait[j], det = it.detail.join('\n').trim();
+          const titre = md(it.titre).replace(/^<p>|<\/p>\s*$/g, '');
+          const tete = `<button class="sous-ok ${ok ? 'on' : ''}" data-sous="${i}:${j}" aria-label="${ok ? 'Fait' : 'Marquer comme fait'}">${ok ? icon('check') : j + 1}</button><span class="sous-t">${titre}</span>`;
+          return det ? `<details class="sous ${ok ? 'fait' : ''}"><summary>${tete}<span class="sous-fl">›</span></summary><div class="md sous-d">${md(det)}</div></details>`
+            : `<div class="sous ${ok ? 'fait' : ''}"><div class="sous-row">${tete}</div></div>`;
+        }).join('')}</div>`;
+    }).join('');
+  }
+
   // Redessine les étapes sans gêner une saisie en cours.
   function repeindreEtapes() {
     if (!v.isConnected || v.contains(document.activeElement?.closest('input, textarea, select'))) return;
@@ -267,6 +311,11 @@ export async function atelierView(v, id) {
   }
 
   // « Pourquoi ? » et « À savoir » : le détail qui aide à apprendre, pas la solution.
+  // « C'est quoi ? », « Pourquoi ? », « À savoir » : repliés pour garder l'étape courte.
+  function comprendre(s) {
+    const c = (s.explication ? `<div class="small"><strong class="k-quoi">C'est quoi ?</strong> ${esc(s.explication)}</div>` : '') + savoir(s);
+    return c ? `<details class="sous-sec"><summary>Comprendre cette étape</summary><div class="stack" style="gap:8px;padding-top:6px">${c}</div></details>` : '';
+  }
   function savoir(s) {
     const pq = s.pourquoi ? `<div class="small"><strong class="k-quoi">Pourquoi ?</strong> ${esc(s.pourquoi)}</div>` : '';
     const as = (s.aSavoir || []).length ? `<div class="small"><strong class="k-quoi">À savoir</strong><ul style="margin:4px 0 0;padding-left:18px">${s.aSavoir.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
@@ -387,8 +436,7 @@ export async function atelierView(v, id) {
         ${s.groupe ? `<div class="kicker">${esc(s.groupe)}</div>` : ''}
         <h1>${esc(s.titre)}</h1>
         ${s.but ? `<p class="muted" style="margin:6px 0 0">${esc(s.but)}</p>` : ''}
-        ${s.explication ? `<p class="small" style="margin:8px 0 0"><strong class="k-quoi">C'est quoi ?</strong> ${esc(s.explication)}</p>` : ''}
-        <div class="stack" style="margin-top:8px">${savoir(s)}</div>
+        <div style="margin-top:8px">${comprendre(s)}</div>
       </div>
       ${marcheBloc(s, i)}
       ${!s.marche && s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
@@ -684,7 +732,7 @@ export async function atelierView(v, id) {
       s.done = false; s.hint = 0; s.showCmd = false;
       s.faire.forEach(f => { f.done = false; });
       s.releves.forEach(r => { r.valeur = ''; });
-      delete s.doneAt; delete s.doneBy; delete s.marche; delete s.marcheLabo;
+      delete s.doneAt; delete s.doneBy; delete s.marche; delete s.marcheLabo; delete s.sousFait;
     }
     at.journal = [];
     delete at.rapport; delete at.rapportAt;
@@ -734,6 +782,17 @@ export async function atelierView(v, id) {
     const t = e.target.closest('button, a, input');
     if (!t) return;
     const d = t.dataset;
+    if (d.sous) {
+      e.preventDefault();
+      const [i, j] = d.sous.split(':').map(Number), st = at.steps[i];
+      st.sousFait = st.sousFait || [];
+      st.sousFait[j] = !st.sousFait[j];
+      const ok = st.sousFait[j];
+      t.classList.toggle('on', ok); t.innerHTML = ok ? icon('check') : j + 1; paintIcons(t);
+      t.closest('.sous')?.classList.toggle('fait', ok);
+      await save();
+      return;
+    }
     if (d.view) { at.view = d.view; await save(); render(); window.scrollTo(0, 0); return; }
     if (d.menu !== undefined) return menu();
     if (d.grp !== undefined) return groupSheet(at, () => render(true));

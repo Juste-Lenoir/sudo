@@ -42,6 +42,7 @@ async function rediger({ at, prof, save }, i, { onDelta, signal } = {}) {
   if (!s || s.titre !== titre) throw new Error('L\'étape a changé entre-temps, réessaie.');
   s.marche = r.text.replace(/```sudo[\s\S]*?(```|$)/g, '').trim();
   s.marcheLabo = labo;
+  delete s.sousFait; // nouvelle marche : les actions cochées ne correspondent plus
   await save();
 }
 

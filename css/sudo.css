@@ -622,3 +622,20 @@ html.installee, html.installee body { overscroll-behavior-y: contain; }
 .marche-inline { border-left: 3px solid var(--brand); padding: 4px 0 4px 12px; }
 .marche-inline .md { font-size: 15px; }
 .marche-inline .md h3, .marche-inline .md h4 { margin-top: 12px; }
+
+/* Marche à suivre compacte : une ligne par action, détail à déplier */
+.marche-ou { font-size: 14px; margin-bottom: 6px; }
+.sous-liste { display: flex; flex-direction: column; gap: 6px; }
+.sous { border: 1px solid var(--line, rgba(255,255,255,.1)); border-radius: 12px; background: rgba(255,255,255,.02); }
+.sous > summary, .sous-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; list-style: none; cursor: pointer; }
+.sous > summary::-webkit-details-marker { display: none; }
+.sous-ok { flex: none; width: 28px; height: 28px; border-radius: 50%; border: 1.5px solid var(--brand); background: none; color: var(--brand); font-weight: 700; font-size: 13px; display: grid; place-items: center; padding: 0; }
+.sous-ok.on { background: var(--brand); color: #000; }
+.sous-ok svg { width: 16px; height: 16px; }
+.sous-t { flex: 1; font-size: 15px; line-height: 1.35; padding-top: 3px; }
+.sous.fait .sous-t { opacity: .55; text-decoration: line-through; }
+.sous-fl { flex: none; color: var(--muted, #888); font-size: 20px; line-height: 1; padding-top: 4px; transition: transform .15s; }
+.sous[open] .sous-fl { transform: rotate(90deg); }
+.sous-d { padding: 0 12px 10px 48px; font-size: 14px; }
+.sous-sec { margin-top: 8px; }
+.sous-sec > summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--brand); padding: 6px 0; }
