@@ -30,6 +30,8 @@ import { reparerList, reparerNew, reparationView } from './views/reparer.js';
 import { openPalette } from './palette.js';
 import { startI18n } from './i18n.js';
 import { dbAll, getKV } from './store.js';
+import { proteger } from './garde.js';
+import { programmeView } from './views/programme.js';
 import { dueToday } from './srs.js';
 import { today } from './progress.js';
 
@@ -61,6 +63,7 @@ const ROUTES = [
   [/^planning$/, planningView, 'reviser'],
   [/^sous-reseaux$/, subnetView, 'reviser'],
   [/^progression$/, dashboardView, 'reviser'],
+  [/^programme$/, programmeView, 'reviser'],
   [/^terminal$/, terminalView, 'outils'],
   [/^carnet$/, carnetView, 'outils'],
   [/^fiche\/([\w-]+)$/, split(carnetView, ficheView, '#/fiche/'), 'outils'],
@@ -165,6 +168,7 @@ watchDiagrams();
 // Mode démo pour tester l'app sans clé (réponses préparées) : ajouter ?demo à l'adresse.
 if (new URLSearchParams(location.search).has('demo')) await import('../dev/demo.js');
 await startI18n();
+await proteger(); // copie du jour et ateliers d'anciennes versions complétés, avant tout le reste
 await startSync();
 // Première ouverture (aucune IA, aucun atelier) : la bienvenue d'abord, l'invitation éventuelle ensuite.
 if (!bienvenueVue() && /^#?\/?($|rejoindre)/.test(location.hash) && !readyProviders(await getAI()).length && !(await dbAll('ateliers')).length) {

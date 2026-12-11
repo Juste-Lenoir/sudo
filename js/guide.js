@@ -10,6 +10,20 @@ const head = titre => `<div class="row" style="margin-bottom:8px"><strong class=
 const sig = at => JSON.stringify((at.labo || []).filter(x => x.valeur));
 const secret = nom => /mot de passe|password|passwd|\bmdp\b|\bpin\b|\bclé\b|secret/i.test(nom || '');
 
+// ---------- Journal de l'atelier ----------
+// Garde les problèmes rencontrés et leur résolution pour le compte rendu de fin d'atelier.
+export function noterJournal(at, e) {
+  at.journal ||= [];
+  const x = { id: uid(), ts: Date.now(), resolu: false, ...e };
+  at.journal.push(x);
+  if (at.journal.length > 60) at.journal = at.journal.slice(-60);
+  return x;
+}
+// Une étape vérifiée « ok » : ses problèmes précédents sont considérés comme résolus.
+function resoudreEtape(at, i, comment) {
+  for (const x of at.journal || []) if (x.etape === i + 1 && !x.resolu) { x.resolu = true; x.resolution ||= comment; }
+}
+
 // ---------- Marche à suivre ----------
 // Écrit la procédure d'une étape et la garde dans l'atelier (relisible sans réseau).
 // Une seule écriture à la fois par étape : les autres demandes attendent la même.
@@ -248,6 +262,9 @@ export function verifierSheet(ctx, i) {
   lireSaisie(sh.el, async ({ text, images, exclude, out }) => {
     const r = await askJSON({ system: guideSystem(prof, at), prompt: verifierEtape(at, i, text), images, exclude, task: 'best', onInfo: toast });
     const [label, color] = VERDICTS[r.verdict] || ['Pas sûr', 'var(--hint)'];
+    if (r.verdict === 'ok') resoudreEtape(at, i, 'Vérifié : ' + String(r.resume || 'l\'étape fonctionne'));
+    else noterJournal(at, { type: 'verif', etape: i + 1, titre: (r.problemes || [])[0] || String(r.resume || 'Vérification non concluante'), detail: (r.problemes || []).join(' ; '), cause: String(r.resume || ''), solution: String(r.corriger || '') });
+    await save();
     const releves = (r.releves || []).filter(x => x?.champ && x.valeur);
     out.innerHTML = `<div class="card stack"><strong style="color:${color};font-size:18px">${label}</strong>
       <div class="md">${md(String(r.resume || ''))}</div>
@@ -271,7 +288,7 @@ export function verifierSheet(ctx, i) {
 
 // ---------- Ça bug ----------
 export function bugSheet(ctx, i) {
-  const { at, prof } = ctx;
+  const { at, prof, save } = ctx;
   if (!at.steps[i]) return;
   const sh = sheet(`${head(`Ça bug · étape ${i + 1}`)}<div class="small muted" style="margin-bottom:8px">${esc(at.steps[i].titre)}</div>
     ${saisie('Colle le message d\'erreur, ou décris ce qui ne marche pas…', 'Dépanner')}
@@ -279,11 +296,23 @@ export function bugSheet(ctx, i) {
   $('[data-talk]', sh.el).onclick = () => { sh.close(); ctx.discuter(`Je bloque sur l'étape ${i + 1} (« ${at.steps[i].titre} ») : `); };
   lireSaisie(sh.el, async ({ text, images, exclude, out }) => {
     const r = await askJSON({ system: guideSystem(prof, at), prompt: depanner(at, i, text), images, exclude, task: 'best', onInfo: toast });
+    const entree = noterJournal(at, { type: 'bug', etape: i + 1, titre: String(r.titre || text.slice(0, 80) || 'Problème'), detail: text.slice(0, 600) + (images.length ? ' [photo]' : ''), cause: String(r.cause || ''), solution: String(r.reparer || '') });
+    await save();
     const bloc = (t, v, ton = 'k-quoi') => (v ? `<div><strong class="${ton}">${t}</strong><div class="md">${md(String(v))}</div></div>` : '');
     out.innerHTML = `<div class="card stack"><strong>${esc(r.titre || 'Diagnostic')}</strong>
       ${bloc('Ce que ça veut dire', r.explication)}${bloc('Cause probable', r.cause, 'k-bad')}${bloc('Pour tester', r.tests)}${bloc('Pour réparer', r.reparer, 'k-valider')}
+      <div class="row" style="flex-wrap:wrap"><button class="btn primary" data-ok>${icon('check')}Ça a marché</button><button class="btn ghost" data-ko>Toujours bloqué</button></div>
       <button class="btn" data-journal>${icon('plus')}Ajouter au journal d'incidents</button></div>`;
     paintIcons(out);
+    $('[data-ok]', out).onclick = async () => {
+      const comment = prompt('Comment tu as réglé le problème ? (une phrase, pour ton compte rendu)', 'J\'ai appliqué la solution proposée');
+      entree.resolu = true;
+      entree.resolution = (comment || 'Solution proposée appliquée').trim();
+      await save();
+      toast('Noté pour ton compte rendu');
+      sh.close();
+    };
+    $('[data-ko]', out).onclick = () => { sh.close(); ctx.discuter(`Je bloque toujours sur l'étape ${i + 1} (« ${at.steps[i].titre} ») après avoir essayé : ${entree.titre}. `); };
     $('[data-journal]', out).onclick = async e => {
       const btn = e.currentTarget;
       btn.disabled = true;

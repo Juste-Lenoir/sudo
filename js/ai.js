@@ -407,7 +407,8 @@ export async function chat({ system, messages, onDelta = () => {}, onInfo = () =
 
 // ---------- Réponses JSON (analyse de consigne, questions, corrections, photos) ----------
 export function extractJSON(t) {
-  let s = String(t).replace(/```(?:json)?/gi, '').trim();
+  // On n'enlève que le bloc qui entoure le JSON : les blocs de code À L'INTÉRIEUR (commandes) sont gardés.
+  let s = String(t).trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
   const start = s.search(/[[{]/);
   if (start < 0) throw new Error('Pas de JSON');
   const open = s[start], close = open === '{' ? '}' : ']';

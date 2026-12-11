@@ -7,11 +7,13 @@ import { account, status } from '../sync.js';
 import { stText } from './compte.js';
 import { guideRepliable } from '../cles.js';
 import { partageSheet, adresseQRSheet, scanAdresseSheet } from '../partage.js';
+import { copies, restaurer } from '../garde.js';
 
 export async function settingsView(v) {
   const prof = await getProfile();
   const s = await getAI();
   const acc = await account();
+  const copiesList = await copies().catch(() => []);
 
   const provCard = p => {
     const c = s.providers[p.id];
@@ -86,6 +88,10 @@ export async function settingsView(v) {
         <p class="small muted" style="margin:0">Une copie de tes données dans un fichier, en plus de la synchronisation.</p>
         <label class="check" style="padding:0"><input type="checkbox" data-withkeys><span>Inclure mes clés API (garde alors ce fichier pour toi)</span></label>
         <div class="row"><button class="btn" data-export>${icon('share')}Exporter</button><label class="btn ghost">${icon('file')}Importer<input type="file" accept="application/json" data-import hidden></label></div>
+        <hr class="sep">
+        <strong>Copies automatiques de mes ateliers</strong>
+        <p class="small muted" style="margin:0">sudo copie tes ateliers et ta progression chaque jour sur cet appareil (5 dernières copies). Si une mise à jour ou une erreur te fait perdre quelque chose, remets une copie : les ateliers créés depuis sont gardés.</p>
+        <div class="list" data-copies>${copiesList.length ? copiesList.map(c => `<button class="item" data-restore="${esc(c.id)}"><span class="grow">${esc(new Date(c.date).toLocaleString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</span><span class="small muted">${c.n} atelier${c.n > 1 ? 's' : ''} · Restaurer</span></button>`).join('') : '<p class="small muted" style="margin:0">Pas encore de copie : elle se fait à l\'ouverture de l\'app quand tu as au moins un atelier.</p>'}</div>
         <hr class="sep">
         <button class="btn danger" data-clear>${icon('trash')}Tout effacer sur cet appareil</button>
       </div>
@@ -170,6 +176,13 @@ export async function settingsView(v) {
     if (!f) return;
     if (!confirm('Remplacer les données de cet appareil par celles de la sauvegarde ?')) return;
     try { await importAll(JSON.parse(await f.text())); toast('Sauvegarde importée'); location.reload(); }
+    catch (err) { toast(err.message, 5000); }
+  };
+  $('[data-copies]', v).onclick = async e => {
+    const b = e.target.closest('[data-restore]');
+    if (!b) return;
+    if (!confirm('Remettre les ateliers de cette copie ? Les ateliers qui existent déjà reprennent l\'état de la copie ; ceux créés depuis sont gardés.')) return;
+    try { const n = await restaurer(b.dataset.restore); toast(`${n} atelier${n > 1 ? 's' : ''} restauré${n > 1 ? 's' : ''}`); }
     catch (err) { toast(err.message, 5000); }
   };
   $('[data-clear]', v).onclick = async () => {

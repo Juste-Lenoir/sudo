@@ -9,7 +9,7 @@ const PAGES = [
   ['Photo', '#/photo', 'camera'], ['Assistant', '#/assistant', 'chat'], ['Flashcards', '#/flashcards', 'copy'],
   ['Réviser mes flashcards', '#/flashcards/revue', 'copy'], ['Quiz', '#/quiz', 'play'], ['Planning', '#/planning', 'list'],
   ['Sous-réseaux', '#/sous-reseaux', 'table'], ['Calculatrice IPv4', '#/sous-reseaux?tab=calc', 'table'],
-  ['Progression', '#/progression', 'diagram'], ['Réparer', '#/reparer', 'wrench'], ['Nouvel appareil à réparer', '#/reparer/nouveau', 'plus'],
+  ['Progression', '#/progression', 'diagram'], ['Mon programme', '#/programme', 'check'], ['Réparer', '#/reparer', 'wrench'], ['Nouvel appareil à réparer', '#/reparer/nouveau', 'plus'],
   ['Terminal simulé', '#/terminal', 'terminal'], ['Aide-mémoire', '#/aide-memoire', 'file'], ['Carnet', '#/carnet', 'list'],
   ['Synchronisation', '#/compte', 'cloud'], ['Réglages', '#/reglages', 'gear'],
 ];

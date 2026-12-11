@@ -7,10 +7,11 @@ import { domain } from './domains.js';
 
 // Explication complète d'une étape terminée (notion, actions, commandes, validation).
 export function solutionHTML(s) {
-  const cmds = (s.commandes || []).map(c => `<li><code>${esc(c.cmd)}</code>${c.role ? ` <span class="muted">· ${esc(c.role)}</span>` : ''}</li>`).join('');
+  const cmds = (s.commandes || []).map(c => `<li><code>${esc(c.cmd)}</code>${c.role ? ` <span class="muted">· ${esc(c.role)}</span>` : ''}${c.explication ? `<div>${esc(c.explication)}</div>` : ''}</li>`).join('');
   const body = [
     s.explication ? `<p style="margin:6px 0 0"><strong>C'est quoi ?</strong> ${esc(s.explication)}</p>` : '',
     s.but ? `<p style="margin:6px 0 0"><strong>Le but :</strong> ${esc(s.but)}</p>` : '',
+    s.pourquoi ? `<p style="margin:6px 0 0"><strong>Pourquoi ?</strong> ${esc(s.pourquoi)}</p>` : '',
     (s.faire || []).length ? `<p style="margin:6px 0 0"><strong>À faire</strong></p><ul style="margin:4px 0 0;padding-left:18px">${s.faire.map(f => `<li>${esc(f.t)}</li>`).join('')}</ul>` : '',
     cmds ? `<p style="margin:6px 0 0"><strong>Commandes</strong></p><ul style="margin:4px 0 0;padding-left:18px">${cmds}</ul>` : '',
     s.validation ? `<p style="margin:6px 0 0"><strong>Pour valider :</strong> ${esc(s.validation)}</p>` : '',
@@ -69,8 +70,10 @@ export function ficheMd(at) {
     L.push(`### ${i + 1}. ${s.titre}${s.groupe ? ' · ' + s.groupe : ''}`, '');
     if (s.explication) L.push(`**C'est quoi ?** ${s.explication}`, '');
     if (s.but) L.push(`**But :** ${s.but}`, '');
+    if (s.pourquoi) L.push(`**Pourquoi ?** ${s.pourquoi}`, '');
     if ((s.faire || []).length) L.push(...s.faire.map(f => `- ${f.t}`), '');
-    if ((s.commandes || []).length) L.push(...s.commandes.flatMap(c => ['```', c.cmd, '```', c.role ? `_${c.role}_` : '']).filter((x, j, arr) => !(x === '' && arr[j - 1] === '')), '');
+    if ((s.aSavoir || []).length) L.push('**À savoir :**', ...s.aSavoir.map(x => `- ${x}`), '');
+    if ((s.commandes || []).length) L.push(...s.commandes.flatMap(c => ['```', c.cmd, '```', c.role ? `_${c.role}_` : '', c.explication || '', c.detail ? `**Commande expliquée en détail**\n\n${c.detail.replace(/^#{1,4} /gm, '#### ')}` : '']).filter((x, j, arr) => !(x === '' && arr[j - 1] === '')), '');
     if ((s.releves || []).length) L.push(`**À relever :** ${s.releves.map(r => r.champ).join(', ')}`, '');
     if (s.validation) L.push(`**Pour valider :** ${s.validation}`, '');
   });

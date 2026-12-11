@@ -1,4 +1,5 @@
 // Liste des ateliers et création d'un atelier à partir d'une consigne (texte, dictée, photo).
+import { sf } from '../programme.js';
 import { dbAll, get, put, del, uid, getProfile } from '../store.js';
 import { ficheMd, printMd } from '../atelier-extra.js';
 import { askJSON } from '../ai.js';
@@ -135,10 +136,11 @@ export function applyAnalysis(at, a) {
   at.title = at.title || a.titre || 'Atelier';
   at.domain = a.domaine || at.domain;
   at.physique = !!a.physique;
+  at.programme = (Array.isArray(a.programme) ? a.programme : []).filter(id => sf(id)).slice(0, 6);
   if (a.en_clair?.histoire) at.claire = a.en_clair;
   at.clarifs = (a.a_clarifier || []).map(c => ({ point: c.point, proposition: c.proposition, reponse: '' }));
   at.steps = (a.etapes || []).map(s => ({
-    titre: s.titre, groupe: s.groupe || '', but: s.but || '', explication: s.explication || '', validation: s.validation || '',
+    titre: s.titre, groupe: s.groupe || '', but: s.but || '', explication: s.explication || '', pourquoi: s.pourquoi || '', aSavoir: s.a_savoir || [], validation: s.validation || '',
     faire: (s.faire || []).map(t => ({ t, done: false })),
     releves: (s.releves || []).map(champ => ({ champ, valeur: '' })),
     commandes: s.commandes || [], done: false, hint: 0, showCmd: false,

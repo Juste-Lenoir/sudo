@@ -73,6 +73,7 @@ export async function hubView(v, which = 'reviser') {
       ${tile('#/quiz', 'play', 'Quiz', 'Sur un sujet ou ton carnet, mode examen')}
       ${tile('#/planning', 'list', 'Planning', next ? `${esc(next.name)} dans ${daysBetween(t0, next.date)} j` : 'Dates d’examen et rappels')}
       ${tile('#/sous-reseaux', 'table', 'Sous-réseaux', 'Exercices illimités, hors ligne')}
+      ${tile('#/programme', 'check', 'Mon programme', 'Le référentiel de l’année : acquis et à faire')}
       ${tile('#/progression', 'diagram', 'Progression', `${s.streak} jour${s.streak > 1 ? 's' : ''} d'affilée · badges`)}
     </div>`;
   const tools = `

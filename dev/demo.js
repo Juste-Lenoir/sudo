@@ -7,7 +7,7 @@ for (const id of ['gemini', 'groq', 'mistral']) Object.assign(s.providers[id], {
 window.dispatchEvent(new Event('ai-changed'));
 
 const ANALYSE = {
-  titre: 'Atelier VMware : 3 VM et modes réseau', domaine: 'virtu', physique: false,
+  titre: 'Atelier VMware : 3 VM et modes réseau', domaine: 'virtu', physique: false, programme: ['vm1', 'rep11'],
   reformulation: 'Créer 3 machines virtuelles dans VMware et comparer leur adresse IP et leur passerelle selon le mode réseau : Bridged, NAT et LAN Segment.',
   a_clarifier: [
     { point: '« Créez une deuxième machine virtuelle avec Manjaro » : c’est en fait la troisième VM', proposition: 'VM 3 = Manjaro Linux xfce' },
@@ -115,6 +115,16 @@ function answer(sys, msgs) {
   if (last.includes('PREMIÈRE image')) return JSON.stringify(PHOTO);
   if (last.includes('Crée ') && last.includes('questions')) return JSON.stringify(last.includes('choix multiples') ? QQCM : QOPEN);
   if (last.includes('Corrige les réponses')) return JSON.stringify({ corrections: QOPEN.questions.map((q, i) => ({ verdict: ['juste', 'partiel', 'juste', 'faux', 'juste', 'partiel'][i], points: [2, 1, 2, 0, 2, 1][i], commentaire: 'Démo : commentaire du formateur.', attendu: q.attendu })), note: 13, bilan: 'Bonne compréhension des modes réseau. Revois le rôle du DHCP.', a_revoir: ['DHCP dans un LAN Segment'] });
+  if (last.includes('Rattache chaque atelier')) return JSON.stringify({ ateliers: [...last.matchAll(/^- (\w+) : /gm)].map(m => ({ id: m[1], programme: ['vm1', 'rep11'] })) });
+  if (last.includes('trop succinctes')) return JSON.stringify({ etapes: ANALYSE.etapes.map(e => ({
+    explication: `Démo : explication détaillée de « ${e.titre} ». Une VM est un ordinateur simulé dans ton ordinateur ; ici on règle une de ses pièces virtuelles. Comme une vraie carte réseau, elle se branche sur un réseau, sauf que le « câble » est choisi dans VMware.`,
+    pourquoi: 'Démo : en entreprise, on choisit le mode réseau selon que la machine doit être visible ou isolée.',
+    faire: ['VM éteinte, dans VMware : ouvrir Edit virtual machine settings', 'Sélectionner le matériel concerné dans la liste de gauche', 'Choisir le réglage demandé dans la partie droite', 'Valider avec OK', 'Démarrer la VM et vérifier le résultat'],
+    a_savoir: ['Certains réglages ne se changent que VM éteinte.'],
+  })) });
+  if (last.includes('Explique en détail cette commande')) return '**En une phrase** : affiche la configuration IP de la machine.\n### Décortiquée\n- `ipconfig` → la commande Windows qui montre les cartes réseau et leurs adresses.\n### Où la taper\nInvite de commandes (cmd), pas besoin d\'être administrateur.\n### Ce que tu dois voir\nUne ligne **IPv4 Address** et une ligne **Default Gateway**.\n### Variantes utiles\n- `ipconfig /all` → ajoute l\'adresse MAC, le DNS et le DHCP.\n### Attention\nSi l\'adresse commence par 169.254, le DHCP n\'a pas répondu.';
+  if (last.includes('Remplis-les à sa place')) return JSON.stringify({ releves: [{ champ: 'IPv4 Address', valeur: '192.168.1.47' }, { champ: 'Default Gateway', valeur: '192.168.1.1' }, { champ: 'Clé publique SSH', valeur: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoDemoDemoDemoDemoDemoDemoDemoDemoDemo etudiant@pc' }], manque: [{ champ: 'Masque', commande: 'ipconfig' }] });
+  if (last.includes("L'apprenant a un problème")) return JSON.stringify({ titre: 'Pas d’Internet dans la VM', explication: 'La VM n’arrive pas à joindre la passerelle.', cause: 'Le Network Adapter n’est pas connecté (case Connected décochée).', tests: '```cmd\nipconfig\n```', reparer: 'Coche **Connected** dans les réglages de la carte réseau, puis :\n```cmd\nipconfig /renew\n```' });
   if (last.includes('COMPTE RENDU')) return '# Compte rendu – Atelier VMware\n## Contexte et objectifs\nComparer les modes réseau de VMware.\n## Résultats\n| VM | Mode | IPv4 Address | Default Gateway |\n|---|---|---|---|\n| VM 1 | Bridged | 192.168.1.47 | 192.168.1.1 |\n| VM 2 | NAT | [à compléter] | [à compléter] |\n';
   if (last.includes('Dessine UN schéma')) return '```mermaid\n' + ANALYSE.schema + '\n```';
   if (last.includes('Plusieurs IA ont répondu')) return '## D\'accord sur\nLe NAT cache la VM derrière l\'hôte.\n## Désaccords\nAucun important.\n## Meilleure réponse\nGemini : plus précise sur la passerelle.\n## Réponse finale\nEn NAT, la passerelle .2 est le routeur virtuel de VMware.';

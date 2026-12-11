@@ -14,6 +14,7 @@ function inline(s) {
     .replace(/\[corrigé([^\]]*)\]/gi, '<span class="corrige">corrigé$1</span>')
     .replace(/(Tu dois voir)(\s*(?:<\/strong>)?\s*:)/g, '<span class="l-voir">$1</span>$2')
     .replace(/(À quoi ça sert)(\s*(?:<\/strong>)?\s*:)/g, '<span class="l-sert">$1</span>$2')
+    .replace(/(Décortiquée|Pourquoi)(\s*(?:<\/strong>)?\s*:)/g, '<span class="l-sert">$1</span>$2')
     .replace(/^(<strong>)(Où)(<\/strong>)/, '$1<span class="l-sert">$2</span>$3');
   if (/^\s*(<strong>)?⚠(?! illisible)/.test(s)) s = `<span class="warn">${s}</span>`;
   return s.replace(/\u0000(\d+)\u0000/g, (_, n) => `<code>${codes[n]}</code>`);

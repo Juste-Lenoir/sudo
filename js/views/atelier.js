@@ -3,16 +3,18 @@
 import { get, put, del, uid, getProfile, logActivity } from '../store.js';
 import { chat } from '../ai.js';
 import { solutionHTML, recapHTML, addStepCard, ficheMd, printMd } from '../atelier-extra.js';
-import { atelierSystem, hint, rapport, fiches, expliquer, enClair } from '../prompts.js';
+import { atelierSystem, hint, rapport, fiches, expliquer, expliquerCommande, enClair, remplirReleves } from '../prompts.js';
 import { mountChat, transcript, stripData } from '../chat.js';
 import { md } from '../md.js';
-import { askJSON } from '../ai.js';
+import { askJSON, getAI, readyProviders, PROVIDERS } from '../ai.js';
 import { $, $$, esc, toast, icon, copy, download, slug, domainTag, sheet, pickImages, paintIcons, loading } from '../ui.js';
 import { statusOf } from './verif.js';
 import { analysePhoto } from './photo.js';
 import { syncGroup, memberName, myName } from '../group.js';
 import { marcheSheet, verifierSheet, bugSheet, laboSheet, preparer, autoPreparer, consigneBloc, consigneSheet } from '../guide.js';
 import { visite } from '../visite.js';
+import { copier } from '../garde.js';
+import { PROGRAMME, sf } from '../programme.js';
 import { groupSheet, groupPane, addNote, groupRapport } from './groupe.js';
 
 const VIEWS = [['etabli', 'Établi', 'columns'], ['focus', 'Focus', 'focus'], ['chat', 'Conversation', 'chat']];
@@ -53,7 +55,7 @@ export async function atelierView(v, id) {
     }
     for (const r of d.releves || []) {
       const s = at.steps[(r.etape || 0) - 1];
-      if (!s || !r.champ) continue;
+      if (!s || !r.champ || secretRel(r.champ, String(r.valeur || ''))) continue;
       let f = s.releves.find(x => x.champ.toLowerCase() === String(r.champ).toLowerCase());
       if (!f) s.releves.push(f = { champ: r.champ, valeur: '' });
       if (r.valeur) { f.valeur = String(r.valeur); changed = true; }
@@ -82,10 +84,16 @@ export async function atelierView(v, id) {
     return hint(s.hint, s);
   }
 
+  // Redessine l'écran (récapitulatif, bouton du compte rendu), sauf pendant une saisie.
+  function repeindre() {
+    if (!v.isConnected || at.view !== 'etabli' || v.contains(document.activeElement?.closest('input, textarea, select'))) return;
+    render(true);
+  }
+
   function celebrate() {
     const el = $('.at-progress', v);
     if (el) { el.classList.remove('celebrate'); void el.offsetWidth; el.classList.add('celebrate'); }
-    if (doneCount() === at.steps.length && at.steps.length) toast('Toutes les étapes sont faites : passe à la vérification');
+    if (doneCount() === at.steps.length && at.steps.length) { toast('Toutes les étapes sont faites : passe à la vérification'); setTimeout(repeindre, 50); autoRapport(); }
   }
 
   // ---------- En-tête commun ----------
@@ -95,7 +103,7 @@ export async function atelierView(v, id) {
       <a class="icon-btn" href="#/ateliers" aria-label="Retour aux ateliers">${icon('back')}</a>
       <div style="flex:1 1 260px;min-width:0">
         <h1>${esc(at.title)}</h1>
-        <div class="row small">${domainTag(at.domain)}<span class="tag ${st.cls}">${st.label}${at.best != null ? ' · meilleure note ' + at.best + '/20' : ''}</span><span class="muted at-progress">${doneCount()}/${at.steps.length} étapes</span>${at.group ? `<button class="tag" data-grp style="cursor:pointer;color:var(--brand)">Groupe · ${(at.gmembers || []).length}</button>` : ''}</div>
+        <div class="row small">${domainTag(at.domain)}<span class="tag ${st.cls}">${st.label}${at.best != null ? ' · meilleure note ' + at.best + '/20' : ''}</span><span class="muted at-progress">${doneCount()}/${at.steps.length} étapes</span>${(at.programme || []).length ? `<a class="tag" href="#/programme" title="${esc(at.programme.map(id => sf(id)?.t).filter(Boolean).join(' · '))}" style="color:var(--brand)">Programme · ${at.programme.length}</a>` : ''}${at.tentatives?.length ? `<span class="tag">Tentative ${at.tentatives.length + 1}</span>` : ''}${at.group ? `<button class="tag" data-grp style="cursor:pointer;color:var(--brand)">Groupe · ${(at.gmembers || []).length}</button>` : ''}</div>
       </div>
       <div class="row">
         <div class="seg" role="group" aria-label="Vue">${VIEWS.map(([k, l]) => `<button data-view="${k}" class="${at.view === k ? 'on' : ''}">${l}</button>`).join('')}</div>
@@ -131,8 +139,9 @@ export async function atelierView(v, id) {
       ${open ? `<div class="step-body">
         ${s.but ? `<div class="small muted">${esc(s.but)}</div>` : ''}
         ${s.explication ? `<div class="small"><strong class="k-quoi">C'est quoi ?</strong> ${esc(s.explication)}</div>` : ''}
+        ${savoir(s)}
         ${s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
-        ${s.releves.length ? `<div class="grid2">${s.releves.map((r, j) => `<label class="field">${esc(r.champ)}<input class="input mono" data-rel="${i}:${j}" value="${esc(r.valeur)}" placeholder="à relever" autocomplete="off" spellcheck="false"></label>`).join('')}</div>` : ''}
+        ${s.releves.length ? `<div class="grid2">${s.releves.map((r, j) => champRel(r, i, j)).join('')}</div>${remplirBtn(i)}` : ''}
         ${s.validation ? `<div class="small muted"><strong class="k-valider">Pour valider :</strong> ${esc(s.validation)}</div>` : ''}
         ${s.done ? solutionHTML(s) : ''}
         ${assignBox(s, i)}
@@ -145,6 +154,56 @@ export async function atelierView(v, id) {
         <button class="btn block ${s.done ? 'ghost' : 'primary'}" data-done="${i}">${s.done ? 'Rouvrir' : 'Étape terminée'}</button>
       </div>` : ''}
     </div>`;
+  }
+
+  // Relevés : les valeurs longues (clé SSH, empreinte…) ont une grande zone de texte et un bouton Copier.
+  const LONG = /cl[ée]|key|ssh|empreinte|fingerprint|certificat|hash|uuid|chemin|path/i;
+  function champRel(r, i, j) {
+    const long = LONG.test(r.champ) || (r.valeur || '').length > 40;
+    const attrs = `class="input mono" data-rel="${i}:${j}" placeholder="à relever" autocomplete="off" autocapitalize="off" spellcheck="false"`;
+    return `<label class="field"${long ? ' style="grid-column:1/-1"' : ''}><span class="row" style="gap:6px"><span class="grow">${esc(r.champ)}</span>${r.valeur ? `<button type="button" class="link small" data-copy="${esc(r.valeur)}">Copier</button>` : ''}</span>${long ? `<textarea ${attrs} rows="3" style="width:100%;word-break:break-all">${esc(r.valeur)}</textarea>` : `<input ${attrs} value="${esc(r.valeur)}">`}</label>`;
+  }
+  const remplirBtn = i => `<button class="btn sm" data-remplir="${i}" style="margin-top:8px">${icon('chat')}Remplir avec l'assistant</button>`;
+
+  // L'assistant remplit les relevés d'une étape avec ce qu'il a déjà vu (conversation, photos, labo).
+  async function remplir(i, btn) {
+    const s = at.steps[i];
+    if (!s?.releves.length) return;
+    btn.disabled = true;
+    const label = btn.innerHTML;
+    btn.textContent = 'Je cherche tes valeurs…';
+    try {
+      const images = [...(at.photos || []).map(p => p.src), ...at.chat.flatMap(m => m.images || [])].slice(-4);
+      let exclude = [];
+      if (images.length) {
+        const cfg = await getAI();
+        if (readyProviders(cfg).some(p => p.vision)) exclude = PROVIDERS.filter(p => !p.vision).map(p => p.id);
+        else images.length = 0;
+      }
+      const r = await askJSON({ system: atelierSystem(prof, at), prompt: remplirReleves(at, i, transcript(at.chat, 20000)), images, exclude, task: 'best', onInfo: toast });
+      let n = 0;
+      for (const x of r.releves || []) {
+        if (!x?.champ || !x.valeur || secretRel(x.champ, x.valeur)) continue;
+        const f = s.releves.find(y => y.champ.toLowerCase() === String(x.champ).toLowerCase());
+        if (f && f.valeur !== String(x.valeur)) { f.valeur = String(x.valeur); n++; }
+      }
+      await save();
+      refreshSide();
+      const manque = (r.manque || []).filter(x => x?.champ);
+      if (n) toast(`${n} valeur${n > 1 ? 's' : ''} notée${n > 1 ? 's' : ''} : vérifie-les`);
+      if (manque.length) sheet(`<h2>Il me manque</h2><p class="small muted">Je n'ai pas vu ces valeurs. Tape la commande puis colle le résultat dans l'assistant (ou réessaie « Remplir »).</p>${manque.map(x => `<div class="stack" style="margin-bottom:10px"><strong>${esc(x.champ)}</strong>${x.commande ? `<div class="cmd"><div class="grow"><code>${esc(x.commande)}</code></div><button class="round" data-copy="${esc(x.commande)}" aria-label="Copier">${icon('copy')}</button></div>` : ''}</div>`).join('')}`).el.addEventListener('click', e => { const c = e.target.closest('[data-copy]'); if (c) copy(c.dataset.copy); });
+      else if (!n) toast('Rien de nouveau trouvé');
+    } catch (e) { toast(e.message, 5000); }
+    if (btn.isConnected) { btn.disabled = false; btn.innerHTML = label; }
+  }
+  // Jamais de secret dans les relevés (ils partent vers l'IA et le groupe).
+  const secretRel = (champ, valeur) => /mot de passe|password|passwd|\bmdp\b|\bpin\b|secret|token|jeton|priv/i.test(champ) || /PRIVATE KEY/.test(valeur);
+
+  // « Pourquoi ? » et « À savoir » : le détail qui aide à apprendre, pas la solution.
+  function savoir(s) {
+    const pq = s.pourquoi ? `<div class="small"><strong class="k-quoi">Pourquoi ?</strong> ${esc(s.pourquoi)}</div>` : '';
+    const as = (s.aSavoir || []).length ? `<div class="small"><strong class="k-quoi">À savoir</strong><ul style="margin:4px 0 0;padding-left:18px">${s.aSavoir.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
+    return pq + as;
   }
 
   // Qui s'en charge / qui l'a fait (atelier de groupe).
@@ -172,8 +231,10 @@ export async function atelierView(v, id) {
         ${at.analysis?.reformulation ? `<div class="card small">${esc(at.analysis.reformulation)}</div>` : ''}
         ${clarifyBox()}
         ${at.steps.length ? `<div class="row" style="flex-wrap:wrap"><button class="btn sm" data-consigne>${icon('file')}Consigne</button><button class="btn sm" data-prep>${prepLabel()}</button><button class="btn sm" data-labo>${icon('wrench')}Mon labo</button><button class="btn sm" data-grp>${icon('users')}Inviter</button></div>` : ''}
+        ${at.steps.length && !at.detaille && !at.steps.some(s => s.pourquoi) ? `<div class="card row small" style="flex-wrap:wrap"><span class="grow">Étapes trop courtes pour bien apprendre ?</span><button class="btn sm primary" data-detail>${icon('bulb')}Détailler les étapes</button></div>` : ''}
         <div class="steps" data-steps>${at.steps.map((s, i) => stepCard(s, i, i === openStep)).join('')}</div>
         ${recapHTML(at)}
+        ${doneCount() === at.steps.length && at.steps.length ? `<button class="btn block" data-voirrap>${icon('file')}${at.rapport ? 'Voir le compte rendu' : 'Écrire le compte rendu'}</button>` : ''}
         ${doneCount() === at.steps.length && at.steps.length ? `<a class="btn primary big block" href="#/verif/${at.id}">${icon('play')}Vérification par le formateur</a>` : `<a class="btn ghost block" href="#/verif/${at.id}">Vérification par le formateur</a>`}
       </div>
       <div class="tools">
@@ -196,7 +257,7 @@ export async function atelierView(v, id) {
     if (!s) return '<p class="muted">Pas d\'étape.</p>';
     if (!s.commandes?.length) return `<p class="muted small">Pas de commande pour l'étape ${i + 1}.</p>`;
     if (!s.showCmd) return `<div class="stack"><p class="small muted">Étape ${i + 1} · ${esc(s.titre)}</p><p class="small">Les commandes de cette étape sont prêtes. Essaie d'abord de chercher : les afficher compte comme un indice.</p><button class="btn hint" data-showcmd="${i}">Afficher les commandes</button></div>`;
-    return `<div class="stack"><p class="small muted">Étape ${i + 1} · ${esc(s.titre)}</p>${s.commandes.map(c => `<div class="cmd"><div class="grow"><code>${esc(c.cmd)}</code><div class="s">${esc(c.os || '')}${c.role ? ' · ' + esc(c.role) : ''}</div></div><button class="round" data-copy="${esc(c.cmd)}" aria-label="Copier">${icon('copy')}</button></div>`).join('')}</div>`;
+    return `<div class="stack"><p class="small muted">Étape ${i + 1} · ${esc(s.titre)}</p>${s.commandes.map((c, j) => `<div class="stack" style="gap:6px"><div class="cmd"><div class="grow"><code>${esc(c.cmd)}</code><div class="s">${esc(c.os || '')}${c.role ? ' · ' + esc(c.role) : ''}</div></div><button class="round" data-copy="${esc(c.cmd)}" aria-label="Copier">${icon('copy')}</button></div>${c.explication ? `<div class="small">${esc(c.explication)}</div>` : ''}<button class="btn sm ghost" data-explcmd="${i}:${j}" style="align-self:flex-start">${icon('bulb')}${c.detail ? 'Revoir l\'explication détaillée' : 'Expliquer en détail'}</button></div>`).join('')}</div>`;
   }
 
   function schemaPane() {
@@ -253,15 +314,16 @@ export async function atelierView(v, id) {
         <div class="progress" style="margin-top:6px">${at.steps.map((x, j) => `<span class="${x.done ? 'd' : j === i ? 'c' : ''}"></span>`).join('')}</div></div></div>
       ${i === 0 && !s.done ? claireBox() : ''}
       ${all ? recapHTML(at) : ''}
-      ${all ? `<div class="card stack celebrate"><h2>Toutes les étapes sont faites</h2><p class="muted">Le formateur va passer : vérifie que tu as compris.</p><a class="btn primary big" href="#/verif/${at.id}">Vérification</a></div>` : ''}
+      ${all ? `<div class="card stack celebrate"><h2>Toutes les étapes sont faites</h2><p class="muted">Le formateur va passer : vérifie que tu as compris.</p><a class="btn primary big" href="#/verif/${at.id}">Vérification</a><button class="btn" data-voirrap>${icon('file')}${at.rapport ? 'Voir le compte rendu' : 'Écrire le compte rendu'}</button></div>` : ''}
       <div>
         ${s.groupe ? `<div class="kicker">${esc(s.groupe)}</div>` : ''}
         <h1>${esc(s.titre)}</h1>
         ${s.but ? `<p class="muted" style="margin:6px 0 0">${esc(s.but)}</p>` : ''}
         ${s.explication ? `<p class="small" style="margin:8px 0 0"><strong class="k-quoi">C'est quoi ?</strong> ${esc(s.explication)}</p>` : ''}
+        <div class="stack" style="margin-top:8px">${savoir(s)}</div>
       </div>
       ${s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
-      ${s.releves.length ? `<div><div style="font-weight:600;margin-bottom:10px">Note ce que tu obtiens</div><div class="grid2">${s.releves.map((r, j) => `<label class="field">${esc(r.champ)}<input class="input mono" data-rel="${i}:${j}" value="${esc(r.valeur)}" placeholder="à relever" autocomplete="off" spellcheck="false"></label>`).join('')}</div><div class="small muted" style="margin-top:8px">ou envoie une photo de l'écran : l'assistant lit les valeurs pour toi.</div></div>` : ''}
+      ${s.releves.length ? `<div><div style="font-weight:600;margin-bottom:10px">Note ce que tu obtiens</div><div class="grid2">${s.releves.map((r, j) => champRel(r, i, j)).join('')}</div>${remplirBtn(i)}<div class="small muted" style="margin-top:8px">ou envoie une photo de l'écran ou colle la sortie dans l'assistant : il note les valeurs pour toi.</div></div>` : ''}
       ${s.validation ? `<div class="small muted"><strong class="k-valider">Pour valider :</strong> ${esc(s.validation)}</div>` : ''}
       ${s.done ? solutionHTML(s) : ''}
       <button class="btn block" data-marche="${i}">${icon('list')}Marche à suivre</button>
@@ -339,6 +401,30 @@ export async function atelierView(v, id) {
     },
   });
 
+  // Explication détaillée d'une commande : écrite une fois, puis relisible sans réseau.
+  function cmdSheet(i, j) {
+    const s = at.steps[i], c = s?.commandes?.[j];
+    if (!c) return;
+    const sh = sheet(`<div class="row" style="margin-bottom:8px"><strong class="grow">Commande expliquée</strong><button class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></div>
+      <pre class="mono small" style="white-space:pre-wrap;margin:0 0 10px">${esc(c.cmd)}</pre><div class="md" data-out></div>
+      <div class="row" style="margin-top:12px"><button class="btn sm ghost" data-redo hidden>Refaire</button></div>`, { onClose: () => { if (tab === 'commandes') paintTools(); } });
+    const out = $('[data-out]', sh.el), redo = $('[data-redo]', sh.el);
+    const show = () => { out.innerHTML = md(c.detail); redo.hidden = false; };
+    const gen = async () => {
+      redo.hidden = true;
+      loading(out, 'Explication de la commande');
+      let acc = '';
+      try {
+        const r = await chat({ system: atelierSystem(prof, at), task: 'best', onInfo: toast, messages: [{ role: 'user', text: expliquerCommande(at, s, c) }], onDelta: d => { acc += d; out.innerHTML = md(acc, { streaming: true }); } });
+        c.detail = stripData(r.text);
+        await save();
+        show();
+      } catch (e) { out.innerHTML = `<p class="muted">${esc(e.message)}</p>`; redo.hidden = false; }
+    };
+    redo.onclick = gen;
+    c.detail ? show() : gen();
+  }
+
   async function genSchema(out) {
     loading(out, 'Dessin du schéma');
     let acc = '';
@@ -352,23 +438,54 @@ export async function atelierView(v, id) {
     } catch (e) { out.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; }
   }
 
-  async function genRapport() {
+  // Compte rendu de fin d'atelier : ce qui a été fait, comment, problèmes et solutions.
+  // Écrit tout seul quand la dernière étape est cochée, relisible ensuite sans réseau.
+  let rapportEnCours = null;
+  function ecrireRapport(onDelta = () => {}) {
+    if (rapportEnCours) return rapportEnCours;
+    rapportEnCours = (async () => {
+      const r = await chat({ system: atelierSystem(prof, at), task: 'best', onInfo: toast, messages: [{ role: 'user', text: rapport(at, transcript(at.chat)) }], onDelta });
+      if (r.aborted || r.text.includes('_Réponse interrompue')) throw new Error('Réponse coupée, réessaie.');
+      at.rapport = stripData(r.text);
+      at.rapportAt = Date.now();
+      await save();
+    })().finally(() => { rapportEnCours = null; });
+    return rapportEnCours;
+  }
+  async function autoRapport() {
+    if (at.rapport && at.rapportAt >= Math.max(0, ...at.steps.map(s => s.doneAt || 0))) return;
+    toast('Atelier terminé : j\'écris ton compte rendu…');
+    try { await ecrireRapport(); toast('Ton compte rendu est prêt (menu ou récapitulatif)', 5000); repeindre(); }
+    catch (e) { toast('Compte rendu pas écrit : ' + e.message + '. Réessaie depuis le menu.', 6000); }
+  }
+
+  async function genRapport(refaire = false) {
     const sh = sheet(`<div class="row"><h2 style="margin:0">Compte rendu de TP</h2><span class="grow"></span><button class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></div><div data-out class="md" style="margin-top:10px"></div>`);
     const out = $('[data-out]', sh.el);
-    if (at.rapport && !confirm('Refaire le compte rendu ? (sinon, l\'ancien s\'affiche)')) { showRapport(out); return; }
+    if (at.rapport && !refaire && !rapportEnCours) { showRapport(out); return; }
     loading(out, 'Rédaction du compte rendu');
     let acc = '';
     try {
-      const r = await chat({ system: atelierSystem(prof, at), task: 'best', onInfo: toast, messages: [{ role: 'user', text: rapport(at, transcript(at.chat)) }], onDelta: d => { acc += d; out.innerHTML = md(acc, { streaming: true }); } });
-      at.rapport = stripData(r.text);
-      await save();
+      await ecrireRapport(d => { acc += d; if (out.isConnected) out.innerHTML = md(acc, { streaming: true }); });
       showRapport(out);
     } catch (e) { out.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
   }
   function showRapport(out) {
-    out.innerHTML = md(at.rapport) + `<div class="row" style="margin-top:14px"><button class="btn" data-cprap>${icon('copy')}Copier</button><button class="btn" data-dlrap>${icon('file')}Télécharger (.md)</button></div>`;
+    const ouverts = (at.journal || []).filter(x => !x.resolu).length;
+    out.innerHTML = `${at.rapportAt ? `<p class="small muted">Écrit le ${new Date(at.rapportAt).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}${ouverts ? ` · ${ouverts} problème${ouverts > 1 ? 's' : ''} pas confirmé${ouverts > 1 ? 's' : ''} comme résolu${ouverts > 1 ? 's' : ''}` : ''}</p>` : ''}` + md(at.rapport) + `<div class="row" style="margin-top:14px;flex-wrap:wrap"><button class="btn" data-cprap>${icon('copy')}Copier</button><button class="btn" data-dlrap>${icon('file')}Télécharger (.md)</button><button class="btn" data-pdfrap>PDF</button><button class="btn" data-carnetrap>${icon('list')}Au carnet</button><button class="btn ghost" data-redorap>Refaire</button></div>`;
     $('[data-cprap]', out).onclick = () => copy(at.rapport);
     $('[data-dlrap]', out).onclick = () => download(slug(at.title) + '-compte-rendu.md', at.rapport);
+    $('[data-pdfrap]', out).onclick = () => printMd('Compte rendu · ' + at.title, at.rapport);
+    $('[data-carnetrap]', out).onclick = async () => {
+      await put('carnet', { id: 'rapport-' + at.id, createdAt: Date.now(), updatedAt: Date.now(), titre: 'Compte rendu · ' + at.title, domaine: at.domain, tags: ['atelier', 'compte rendu'], contenu: at.rapport.replace(/^# .*\n/, ''), source: at.id });
+      toast('Compte rendu ajouté au carnet');
+    };
+    $('[data-redorap]', out).onclick = async () => {
+      loading(out, 'Rédaction du compte rendu');
+      let acc = '';
+      try { await ecrireRapport(d => { acc += d; out.innerHTML = md(acc, { streaming: true }); }); showRapport(out); }
+      catch (e) { out.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+    };
     paintIcons(out);
   }
 
@@ -415,14 +532,26 @@ export async function atelierView(v, id) {
     } catch (e) { toast(e.message, 5000); }
   }
 
+  // Détaille les étapes d'un atelier déjà créé. La progression est gardée :
+  // une étape terminée reste terminée, et une étape dont une case est cochée garde ses cases.
   async function genExplications() {
-    toast('Écriture des explications…');
+    toast('Je détaille les étapes…');
     try {
-      const r = await askJSON({ system: atelierSystem(prof, at), prompt: expliquer(at), task: 'fast', onInfo: toast });
-      (r.explications || []).forEach((t, i) => { if (at.steps[i] && typeof t === 'string') at.steps[i].explication = t; });
+      const r = await askJSON({ system: atelierSystem(prof, at), prompt: expliquer(at), task: 'best', onInfo: toast });
+      const list = r.etapes || (r.explications || []).map(explication => ({ explication }));
+      list.forEach((d, i) => {
+        const s = at.steps[i];
+        if (!s || !d || typeof d !== 'object') return;
+        if (typeof d.explication === 'string' && d.explication) s.explication = d.explication;
+        if (typeof d.pourquoi === 'string' && d.pourquoi) s.pourquoi = d.pourquoi;
+        if (Array.isArray(d.a_savoir)) s.aSavoir = d.a_savoir.filter(x => typeof x === 'string');
+        const faire = Array.isArray(d.faire) ? d.faire.filter(x => typeof x === 'string' && x) : [];
+        if (faire.length && (s.done || !s.faire.some(f => f.done))) s.faire = faire.map(t => ({ t, done: !!s.done }));
+      });
+      at.detaille = true;
       await save();
       render(true);
-      toast('Explications ajoutées');
+      toast('Étapes détaillées');
     } catch (e) { toast(e.message, 5000); }
   }
 
@@ -442,8 +571,10 @@ export async function atelierView(v, id) {
       <button class="item" data-a="prep">${icon('file')}<span class="grow">Préparer l'atelier (toutes les marches à suivre)</span></button>
       <button class="item" data-a="labo">${icon('wrench')}<span class="grow">Mon labo (mes vraies valeurs)</span></button>
       <button class="item" data-a="claire">${icon('bulb')}<span class="grow">${at.claire ? 'Réexpliquer l\'atelier plus simplement' : 'Expliquer l\'atelier simplement'}</span></button>
-      <button class="item" data-a="explain">${icon('bulb')}<span class="grow">${at.steps.some(s => s.explication) ? 'Régénérer' : 'Générer'} les explications des étapes</span></button>
+      <button class="item" data-a="explain">${icon('bulb')}<span class="grow">${at.detaille ? 'Redétailler les étapes' : 'Détailler les étapes (explications, pourquoi, actions)'}</span></button>
       <button class="item" data-a="consigne">${icon('image')}<span class="grow">Consigne au propre et originale</span></button>
+      <button class="item" data-a="programme">${icon('list')}<span class="grow">Rattacher au programme${(at.programme || []).length ? ` (${at.programme.length})` : ''}</span></button>
+      <button class="item" data-a="recommencer">${icon('play')}<span class="grow">Recommencer l'atelier${at.tentatives?.length ? ` (tentative ${at.tentatives.length + 2})` : ''}</span></button>
       <button class="item" data-a="incident">${icon('wrench')}<span class="grow">Noter un incident rencontré</span></button>
     </div>
     <div class="label">Après le TP</div><div class="list">
@@ -464,6 +595,8 @@ export async function atelierView(v, id) {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (!a) return;
       sh.close();
+      if (a === 'recommencer') recommencer();
+      if (a === 'programme') programmeSheet();
       if (a === 'verif') location.hash = '#/verif/' + at.id;
       if (a === 'rapport') genRapport();
       if (a === 'prep') auto ? toast('Préparation déjà en cours') : preparer(aide());
@@ -479,6 +612,52 @@ export async function atelierView(v, id) {
       if (a === 'rename') { const t = prompt('Nouveau nom', at.title); if (t) { at.title = t.trim(); await save(); render(); } }
       if (a === 'delete' && confirm('Supprimer définitivement cet atelier, son plan et ses échanges ?')) { await del('ateliers', at.id); location.hash = '#/ateliers'; }
     });
+  }
+
+  // Recommencer l'atelier : la progression repart de zéro, la tentative précédente est archivée,
+  // et les marches à suivre sont réécrites en tenant compte des problèmes rencontrés.
+  async function recommencer() {
+    const n = (at.tentatives || []).length + 1;
+    const pbs = (at.journal || []).length;
+    if (!confirm(`Recommencer l'atelier ?\n\n• Les étapes, les cases cochées et les relevés repartent de zéro.\n• Cette tentative (${pbs} problème${pbs > 1 ? 's' : ''} noté${pbs > 1 ? 's' : ''}${at.rapport ? ', compte rendu' : ''}) est gardée dans l'historique de l'atelier.\n• Les marches à suivre sont réécrites pour éviter les problèmes de la fois précédente.\n• Mon labo, la conversation et tes notes de vérification sont gardés.`)) return;
+    try { await copier(); } catch { /* la copie du jour existe déjà au pire */ }
+    at.tentatives ||= [];
+    at.tentatives.push({
+      n, date: Date.now(), journal: at.journal || [], rapport: at.rapport || '',
+      releves: at.steps.map(s => s.releves.filter(r => r.valeur).map(r => ({ ...r }))),
+      aide: at.steps.map(s => [s.hint ? `indice ${Math.min(3, s.hint)}/3` : '', s.showCmd ? 'solution consultée' : ''].filter(Boolean).join(', ')),
+    });
+    for (const s of at.steps) {
+      s.done = false; s.hint = 0; s.showCmd = false;
+      s.faire.forEach(f => { f.done = false; });
+      s.releves.forEach(r => { r.valeur = ''; });
+      delete s.doneAt; delete s.doneBy; delete s.marche; delete s.marcheLabo;
+    }
+    at.journal = [];
+    delete at.rapport; delete at.rapportAt;
+    at.chat.push({ role: 'assistant', text: `— Tentative ${n + 1} commencée le ${new Date().toLocaleDateString('fr-FR')}. Les marches à suivre tiennent compte de ce qui a coincé la fois précédente. —` });
+    at.autoPrep = true;
+    openStep = 0;
+    await save();
+    render();
+    window.scrollTo(0, 0);
+    toast('Atelier recommencé : je réécris les marches à suivre…', 5000);
+    lancerPrep();
+  }
+
+  // Choisir les savoir-faire du programme que l'atelier travaille.
+  function programmeSheet() {
+    const on = new Set(at.programme || []);
+    const sh = sheet(`<h2>Rattacher au programme</h2><p class="small muted">Coche les savoir-faire que cet atelier travaille : ils apparaissent dans « Mon programme ».</p>
+      <div data-noi18n>${PROGRAMME.map(a => `<details ${a.competences.some(c => c.faire.some(f => on.has(f[0]))) ? 'open' : ''}><summary style="cursor:pointer;font-weight:600;margin:10px 0 6px">${esc(a.titre)}</summary>${a.competences.map(c => `<div class="small muted" style="margin:8px 0 4px">${esc(c.titre)}</div><div class="list">${c.faire.map(([id, t, projet]) => `<label class="check"><input type="checkbox" value="${id}" ${on.has(id) ? 'checked' : ''}><span>${esc(t)}${projet ? ' <span class="tag">projet</span>' : ''}</span></label>`).join('')}</div>`).join('')}</details>`).join('')}</div>
+      <div class="row" style="margin-top:14px"><button class="btn ghost" data-close>Annuler</button><span class="grow"></span><button class="btn primary" data-ok>Enregistrer</button></div>`);
+    $('[data-ok]', sh.el).onclick = async () => {
+      at.programme = $$('input[type=checkbox]:checked', sh.el).map(x => x.value);
+      await save();
+      sh.close();
+      render(true);
+      toast('Rattaché au programme');
+    };
   }
 
   function planSheet() {
@@ -510,6 +689,10 @@ export async function atelierView(v, id) {
     if (d.grap !== undefined) return groupRapport(at, save);
     if (d.toggle) { const i = +d.toggle; openStep = openStep === i ? -1 : i; refreshSide(); if (tab === 'commandes') paintTools(); return; }
     if (d.simpler !== undefined) return genClaire(true);
+    if (d.voirrap !== undefined) return genRapport();
+    if (d.detail !== undefined) { t.disabled = true; return genExplications(); }
+    if (d.remplir) return remplir(+d.remplir, t);
+    if (d.explcmd) return cmdSheet(...d.explcmd.split(':').map(Number));
     if (d.done) { if (at.claire && !at.claireSeen) { at.claireSeen = true; } return markDone(+d.done); }
     if (d.hint) return askHint(+d.hint);
     if (d.fab !== undefined) return chatSheet();
@@ -562,8 +745,9 @@ export async function atelierView(v, id) {
 
   if (at.steps.length && at.view === 'etabli') visite();
 
-  // Nouvel atelier : tout se prépare tout seul pendant qu'on lit le plan.
-  if (at.autoPrep && at.steps.length) {
+  // Nouvel atelier (ou atelier recommencé) : tout se prépare tout seul pendant qu'on lit le plan.
+  if (at.autoPrep && at.steps.length) lancerPrep();
+  function lancerPrep() {
     const ac = new AbortController();
     const quitter = () => { if (!location.hash.startsWith('#/atelier/' + at.id)) { ac.abort(); window.removeEventListener('hashchange', quitter); } };
     window.addEventListener('hashchange', quitter);

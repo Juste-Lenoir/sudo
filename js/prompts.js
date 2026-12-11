@@ -1,15 +1,21 @@
 // Toutes les consignes données aux IA.
 import { domain, DOMAINS } from './domains.js';
+import { PROGRAMME_COURT, PROGRAMME_IDS, PROJETS, sf } from './programme.js';
 
 const FORMATION = 'Maintenance informatique et administration système';
 
 export function base(prof = {}) {
-  return `Tu es l'assistant de « sudo », l'application de formation de ${prof.prenom || 'un apprenant'}, en formation « ${FORMATION} » (niveau technicien). Programme : matériel et montage de PC, Windows et Windows Server (Active Directory, GPO, DNS, DHCP), Linux, macOS, réseaux et équipements Cisco (IOS, VLAN, routage, sous-réseaux), virtualisation (VMware, VirtualBox, Hyper-V), sécurité, scripts (PowerShell, Bash, Python), serveurs physiques.
+  return `Tu es l'assistant de « sudo », l'application de formation de ${prof.prenom || 'un apprenant'}, en formation « ${FORMATION} » (niveau technicien) au centre de formation Perspectives.
+PROGRAMME OFFICIEL DE L'ANNÉE (activités clés : compétences et savoir-faire attendus) :
+${PROGRAMME_COURT}
+Projets avec cahier des charges : ${PROJETS}. Les « activités » numérotées (7, 8, 13, 21, 24, 26, 32…) sont les activités du cours.
+Situe tes réponses dans ce programme quand c'est utile (« ça fait partie de : Administrer un serveur Linux ») et utilise les outils qu'il cite (VMware puis Proxmox, GNS3, Cisco IOS, OpenMediaVault, Ventoy/Medicat, WDS/Sysprep, Windows Admin Center, Samba AD, PuTTY).
 Contexte : le formateur donne volontairement des consignes très courtes. Ton rôle est de développer l'autonomie et la méthode (comprendre → chercher → tester → vérifier → documenter), pas de faire le travail à sa place.
 Règles :
 - Réponds en français, clair et concis, lisible sur un téléphone pendant un TP. Markdown ; commandes et code toujours dans des blocs de code avec le langage (bash, powershell, cmd, cisco, python…).
 - TERMES TECHNIQUES EN ANGLAIS, tels qu'ils apparaissent dans les logiciels et le matériel (Bridged, NAT, LAN Segment, Network Adapter, IPv4 Address, Default Gateway, Subnet Mask, trunk, access port…), avec le français entre parenthèses la première fois si ça aide : « Bridged (pont) ».
 - MÉTHODE LA PLUS SIMPLE : propose toujours la méthode la plus propre, avec le moins d'étapes et de commandes possible. Regroupe ce qui peut l'être (ex. créer 3 utilisateurs en une ligne ou une petite boucle), enchaîne les commandes quand c'est sûr, préfère la ligne de commande quand elle est plus rapide. Explique chaque morceau d'une commande groupée. Signale si la consigne ou l'examen impose une autre méthode (ex. interface graphique). Ne sacrifie jamais la sécurité (pas de mot de passe en clair dans une commande, pas de raccourci risqué).
+- COMMANDES EXPLIQUÉES : l'apprenant est là pour apprendre. Après chaque commande que tu donnes, décortique-la : le nom de la commande, chaque option et chaque argument (ce qu'il veut dire et pourquoi il est là), puis ce qu'on doit voir s'afficher. Une commande n'est jamais donnée sans son explication.
 - HONNÊTETÉ : si tu n'es pas sûr d'une commande, d'une option, d'une version ou de ce que montre une photo, dis-le et explique comment vérifier (documentation officielle, man, Get-Help, « ? » sous Cisco IOS, manuel du fabricant).
 - SÉCURITÉ : signale toujours les risques avant une action dangereuse (perte de données, coupure réseau, électricité statique, alimentation branchée, droits administrateur).
 - SCHÉMAS : quand un schéma aide (topologie réseau, modes réseau d'une VM, modèle OSI, DHCP, organigramme de dépannage, arborescence), ajoute un bloc \`\`\`mermaid court et valide (flowchart LR ou TD, libellés courts entre guillemets, pas de style ni de couleur).`;
@@ -32,6 +38,7 @@ Réponds UNIQUEMENT avec un objet JSON valide :
   "titre": "titre court",
   "domaine": "un parmi : ${DOMAINS.map(d => d.id).join(', ')}",
   "physique": false,
+  "programme": ["identifiants des savoir-faire du programme que cet atelier travaille (1 à 4, les plus directs), pris dans la liste ci-dessous"],
   "reformulation": "ce qu'il faut obtenir à la fin, en 2 phrases simples",
   "en_clair": ${EN_CLAIR_SCHEMA},
   "a_clarifier": [{"point": "ce qui est flou ou erroné", "proposition": "interprétation ou choix raisonnable par défaut"}],
@@ -40,17 +47,21 @@ Réponds UNIQUEMENT avec un objet JSON valide :
     "titre": "étape courte (ex. « VM 2 · Network Adapter en NAT »)",
     "groupe": "élément concerné, ex. « VM 2 · Windows 10 » (ou vide)",
     "but": "ce que l'étape doit accomplir, sans la solution",
-    "explication": "1 à 2 phrases simples : ce qu'est la notion principale de l'étape (ex. le NAT, un disque virtuel) et à quoi elle sert, sans donner la solution",
-    "faire": ["2 à 4 actions concrètes à cocher, formulées comme des objectifs"],
+    "explication": "3 à 5 phrases simples pour un débutant : ce qu'est la notion principale de l'étape (ex. le NAT, un disque virtuel), comment elle fonctionne, à quoi elle sert, avec une comparaison de la vie courante si ça aide. Sans donner la solution",
+    "pourquoi": "1 à 2 phrases : pourquoi cette étape est nécessaire dans l'atelier et à quoi elle sert dans un vrai travail de technicien",
+    "faire": ["4 à 8 actions concrètes à cocher, dans l'ordre, une seule action par ligne. Chacune dit OÙ agir (quelle machine, quel logiciel, quel menu, quel outil ou quel type de commande) et CE QU'ON DOIT OBTENIR. Sans la commande exacte ni la valeur à taper"],
+    "a_savoir": ["0 à 3 détails importants à comprendre pour cette étape (ex. la différence entre deux options proposées par le logiciel, un réglage par défaut qui piège)"],
     "releves": ["champs à noter, ex. IPv4 Address"],
-    "validation": "comment prouver que l'étape est réussie",
-    "commandes": [{"cmd": "commande exacte (la plus simple)", "os": "cmd|powershell|bash|cisco", "role": "à quoi elle sert, en 6 mots"}]
+    "validation": "comment prouver que l'étape est réussie : ce qu'on doit voir, et avec quoi le vérifier",
+    "commandes": [{"cmd": "commande exacte (la plus simple)", "os": "cmd|powershell|bash|cisco", "role": "à quoi elle sert, en 6 mots", "explication": "la commande décortiquée en 2 à 4 phrases : chaque mot, option et argument, puis ce qu'on doit voir s'afficher"}]
   }],
   "schema": "un schéma mermaid utile pour comprendre l'atelier (flowchart), ou chaîne vide",
   "recherche": {"mots_cles": ["mots-clés de recherche, souvent en anglais"], "sources": [{"nom": "source officielle", "url": "https://..."}]},
   "pieges": ["erreurs fréquentes"],
   "securite": ["précautions"]
 }
+Savoir-faire du programme (identifiant = intitulé) :
+${PROGRAMME_IDS}
 "physique" vaut true si l'atelier se fait sur du vrai matériel (montage de PC, câblage, switch, routeur, serveur physique).
 Entre 4 et 12 étapes, dans l'ordre le plus efficace. Sources : uniquement des sites officiels dont tu es sûr de l'adresse.`;
 }
@@ -65,7 +76,8 @@ export function atelierSystem(prof, at) {
 CONTEXTE : tu es l'assistant d'ATELIER PRATIQUE.
 Atelier : ${at.title} (${domain(at.domain).name})
 Environnement : ${at.env || 'non précisé'}
-Consigne du formateur :
+${(at.programme || []).length ? `Savoir-faire du programme travaillés : ${at.programme.map(id => sf(id)).filter(Boolean).map(x => `${x.t} (${x.comp.titre})`).join(' ; ')}
+` : ''}Consigne du formateur :
 """
 ${at.consigne.text || '(consigne en photo)'}
 """
@@ -81,7 +93,7 @@ RÈGLES DE L'ASSISTANT D'ATELIER :
 \`\`\`sudo
 {"valider": [numéros des étapes réussies], "releves": [{"etape": numéro, "champ": "IPv4 Address", "valeur": "192.168.1.47"}]}
 \`\`\`
-N'y mets que ce qui est prouvé par les éléments fournis. L'application lit ce bloc (il n'est pas affiché).`;
+N'y mets que ce qui est prouvé par les éléments fournis. Dès qu'une valeur à relever apparaît (sortie collée, photo, réponse de l'apprenant), mets-la dans ce bloc sans attendre qu'on te le demande, recopiée exactement et en entier, même longue (clé publique SSH complète, empreinte, adresse MAC). Jamais de mot de passe, de clé privée ni de jeton. L'application lit ce bloc (il n'est pas affiché).`;
 }
 
 // ---------- Aide pendant le TP : marche à suivre, vérification, dépannage, labo ----------
@@ -100,14 +112,34 @@ But : ${s.but || '?'}
 Pour valider : ${s.validation || '?'}${(s.commandes || []).length ? `\nCommandes prévues : ${s.commandes.map(c => c.cmd).join(' | ')}` : ''}`;
 };
 
+// Ce qui a coincé lors des tentatives précédentes de l'atelier (bouton « Recommencer l'atelier »).
+function dejaVu(at, i) {
+  const t = at.tentatives || [];
+  if (!t.length) return '';
+  const pbs = t.flatMap(x => (x.journal || []).filter(j => j.etape === i + 1).map(j => `- ${j.titre}${j.cause ? ` (cause : ${j.cause.slice(0, 300)})` : ''}${j.resolution ? ` → réglé ainsi : ${j.resolution}` : j.solution ? ` → solution proposée : ${j.solution.slice(0, 400)}` : ''}`));
+  const r = (t[t.length - 1].rapport || '').match(/##\s*Problèmes[^\n]*\n([\s\S]*?)(?=\n##\s|$)/);
+  const aide = t.map(x => (x.aide || {})[i]).filter(Boolean);
+  if (!pbs.length && !r && !aide.length) return '';
+  return `
+L'APPRENANT REFAIT CET ATELIER (tentative ${t.length + 1}). La fois précédente :
+${pbs.length ? `Problèmes rencontrés à CETTE étape :\n${pbs.join('\n')}\n` : ''}${aide.length ? `Aide utilisée à cette étape : ${aide.join(' ; ')}\n` : ''}${r ? `Problèmes notés dans son compte rendu (tout l'atelier, ne garde que ce qui concerne cette étape) :\n${r[1].slice(0, 1500)}\n` : ''}CORRIGE la marche à suivre pour que ces problèmes ne se reproduisent pas : fais directement la bonne manipulation, et ajoute AU BON ENDROIT une ligne « ⚠️ La dernière fois : … → cette fois : … » avec la vérification à faire pour l'éviter. N'invente pas de problème qui n'est pas cité.
+`;
+}
+
 export function marche(at, i) {
   return `Écris la MARCHE À SUIVRE détaillée pour réussir cette étape, pour un débutant.
 ${etape(at, i)}
-
+${dejaVu(at, i)}
 Format Markdown, dans cet ordre :
 **Où** : sur quelle machine et dans quel outil (PowerShell en administrateur, CMD, terminal Linux, CLI Cisco avec le mode, ou menus graphiques).
 ### Étapes
-Actions numérotées, une seule action par numéro. Chaque commande dans son propre bloc de code avec le langage, suivie d'une ligne « À quoi ça sert : … » et « Tu dois voir : … ». Pour une interface graphique, écris le chemin exact des clics.
+Actions numérotées, une seule action par numéro, chacune avec une courte phrase « Pourquoi : … ». Chaque commande dans son propre bloc de code avec le langage, suivie de :
+- « Décortiquée : » une puce par morceau de la commande (le nom de la commande, puis chaque option et chaque argument) avec ce qu'il veut dire et pourquoi il est là ;
+- « À quoi ça sert : … » ;
+- « Tu dois voir : … » (ce qui s'affiche quand ça a marché, avec un court exemple si utile).
+Pour une interface graphique, écris le chemin exact des clics (Menu → Sous-menu → Bouton) et ce que fait chaque réglage choisi.
+### Ce qu'il faut retenir
+2 ou 3 puces : la notion apprise et la commande ou le réflexe à garder.
 ### Si ça ne marche pas
 2 ou 3 problèmes fréquents et la solution.
 ### Revenir en arrière
@@ -137,6 +169,45 @@ ${colle(texte)}
 
 Réponds UNIQUEMENT avec un objet JSON valide :
 {"titre": "le problème en une phrase", "explication": "ce que dit l'erreur, en mots simples", "cause": "la cause la plus probable (et dis-le si tu n'es pas sûr)", "tests": "Markdown : commandes pour confirmer la cause, en blocs de code", "reparer": "Markdown : étapes et commandes pour réparer, avec ⚠️ avant toute action risquée"}`;
+}
+
+// Rattacher des ateliers existants au programme (écran « Mon programme »).
+export function rattacher(ateliers) {
+  return `Rattache chaque atelier ci-dessous aux savoir-faire du programme de formation qu'il travaille (1 à 4 identifiants par atelier, les plus directs ; aucun si rien ne correspond).
+Savoir-faire (identifiant = intitulé) :
+${PROGRAMME_IDS}
+
+Ateliers :
+${ateliers.map(at => `- ${at.id} : ${at.title}${at.analysis?.reformulation ? ' — ' + at.analysis.reformulation : ''}${(at.steps || []).length ? ` (étapes : ${at.steps.map(s => s.titre).slice(0, 10).join(' ; ')})` : ''}`).join('\n')}
+
+Réponds UNIQUEMENT avec un objet JSON valide : {"ateliers": [{"id": "identifiant de l'atelier", "programme": ["ls3", "ws2"]}]}`;
+}
+
+// Révision d'une compétence du programme (quiz ou explication).
+export function revisionCompetence(c, act) {
+  return `Révision du programme : « ${c.titre} » (${act.titre}).
+Savoir-faire attendus :
+${c.faire.map(f => '- ' + f[1]).join('\n')}
+Savoirs attendus :
+${c.savoirs.map(x => '- ' + x).join('\n')}`;
+}
+
+// Bouton « Remplir avec l'assistant » sous les relevés d'une étape.
+export function remplirReleves(at, i, transcript) {
+  const s = at.steps[i];
+  const labo = (at.labo || []).filter(x => x.valeur).map(x => `- ${x.nom} : ${x.valeur}`).join('\n');
+  const autres = (at.steps || []).flatMap((x, k) => (x.releves || []).filter(r => r.valeur).map(r => `- étape ${k + 1} · ${r.champ} : ${r.valeur}`)).join('\n');
+  return `L'apprenant doit noter des valeurs pour l'étape ${i + 1} « ${s.titre} ». Remplis-les à sa place à partir de ce qu'il a DÉJÀ montré : sorties de commandes collées dans la conversation, photos jointes, valeurs de son labo, autres relevés.
+Champs à remplir : ${(s.releves || []).map(r => `« ${r.champ} »${r.valeur ? ` (déjà noté : ${r.valeur})` : ''}`).join(', ')}
+${labo ? `Valeurs de son labo :\n${labo}\n` : ''}${autres ? `Relevés déjà notés :\n${autres}\n` : ''}Conversation avec l'assistant :
+"""
+${transcript || '(vide)'}
+"""
+Règles :
+- Recopie chaque valeur EXACTEMENT, caractère par caractère, même si elle est longue (clé publique SSH complète « ssh-ed25519 AAAA… commentaire », empreinte, adresse MAC, chemin). Ne raccourcis jamais avec « … ».
+- N'invente rien : si une valeur n'apparaît nulle part, ne la mets pas, et dis dans "manque" quelle commande taper pour l'obtenir.
+- JAMAIS de mot de passe, de clé PRIVÉE (« -----BEGIN … PRIVATE KEY----- »), de jeton ni de code secret : ne les recopie pas, même s'ils apparaissent.
+Réponds UNIQUEMENT avec un objet JSON valide : {"releves": [{"champ": "nom exact du champ", "valeur": "valeur exacte"}], "manque": [{"champ": "…", "commande": "commande pour l'obtenir"}]}`;
 }
 
 export function relever(at) {
@@ -170,20 +241,29 @@ export function hint(level, step) {
 }
 
 export function rapport(at, transcript) {
-  const steps = (at.steps || []).map((s, i) => `${i + 1}. [${s.done ? 'fait' : 'non fait'}] ${s.titre}${(s.releves || []).length ? ' — ' + s.releves.map(r => `${r.champ} : ${r.valeur || '[à compléter]'}`).join(', ') : ''}`).join('\n');
+  const aide = s => [s.hint ? `indice ${Math.min(3, s.hint)}/3` : '', s.showCmd ? 'solution consultée' : ''].filter(Boolean).join(', ');
+  const steps = (at.steps || []).map((s, i) => `${i + 1}. [${s.done ? 'fait' : 'non fait'}] ${s.titre}${s.groupe ? ` (${s.groupe})` : ''}
+   But : ${s.but || '?'}
+   Actions : ${(s.faire || []).map(f => `${f.done ? '[x]' : '[ ]'} ${f.t}`).join(' ; ') || '?'}
+   Commandes prévues : ${(s.commandes || []).map(c => `${c.cmd}${c.os ? ` (${c.os})` : ''}${c.role ? ' — ' + c.role : ''}`).join(' | ') || 'aucune'}
+   Relevés : ${(s.releves || []).map(r => `${r.champ} : ${r.valeur || '[à compléter]'}`).join(', ') || 'aucun'}${aide(s) ? `\n   Aide utilisée : ${aide(s)}` : ''}${s.marche ? `\n   Marche à suivre suivie (extrait) : ${s.marche.slice(0, 900).replace(/\n+/g, ' ')}` : ''}`).join('\n');
   const cl = (at.clarifs || []).map(c => `- ${c.point} → ${c.reponse || c.proposition || ''}`).join('\n');
-  return `Rédige le COMPTE RENDU DE TP de cet atelier, à la première personne, comme si l'apprenant l'écrivait (clair, professionnel, niveau technicien). Termes techniques en anglais comme dans les logiciels.
-N'invente AUCUN résultat absent des éléments ci-dessous : écris [à compléter] quand une information manque.
+  const journal = (at.journal || []).map(x => `- Étape ${x.etape || '?'} · ${x.type === 'bug' ? 'problème signalé' : 'vérification ratée'} : ${x.titre}${x.detail ? `\n  Ce que j'ai vu : ${x.detail.slice(0, 400)}` : ''}${x.cause ? `\n  Cause trouvée : ${x.cause.slice(0, 400)}` : ''}${x.solution ? `\n  Solution proposée : ${x.solution.slice(0, 600)}` : ''}\n  État : ${x.resolu ? 'résolu' + (x.resolution ? ' — ' + x.resolution : '') : 'pas confirmé comme résolu'}`).join('\n');
+  const fin = Math.max(0, ...(at.steps || []).map(s => s.doneAt || 0));
+  return `Rédige le COMPTE RENDU DE TP de cet atelier, à la première personne, comme si l'apprenant l'écrivait (clair, professionnel, niveau technicien). Il sert à se souvenir de ce qui a été fait et à le refaire seul. Termes techniques en anglais comme dans les logiciels.
+N'invente AUCUN résultat absent des éléments ci-dessous : écris [à compléter] quand une information manque. Pour une commande, appuie-toi sur les commandes prévues, la marche à suivre et les échanges.
 
 Atelier : ${at.title}
-Date : ${new Date(at.createdAt).toLocaleDateString('fr-FR')}
+Date : ${new Date(at.createdAt).toLocaleDateString('fr-FR')}${fin ? ` (terminé le ${new Date(fin).toLocaleDateString('fr-FR')})` : ''}
 Environnement : ${at.env || '[à compléter]'}
 Consigne :
 """
-${at.consigne.text || '(consigne en photo)'}
+${at.propre || at.consigne.text || '(consigne en photo)'}
 """
-${at.analysis?.reformulation ? 'Objectif : ' + at.analysis.reformulation + '\n' : ''}${cl ? 'Points clarifiés :\n' + cl + '\n' : ''}Étapes et relevés :
+${at.analysis?.reformulation ? 'Objectif : ' + at.analysis.reformulation + '\n' : ''}${cl ? 'Points clarifiés :\n' + cl + '\n' : ''}Étapes :
 ${steps || '(aucune)'}
+Problèmes rencontrés (journal tenu par l'application) :
+${journal || '(aucun noté)'}
 Notes : ${at.notes || '(aucune)'}
 Échanges avec l'assistant :
 ${transcript || '(aucun)'}
@@ -192,11 +272,18 @@ Structure en Markdown :
 # Compte rendu – titre
 ## Contexte et objectifs
 ## Environnement et matériel
-## Déroulement (étapes, commandes dans des blocs de code, résultats obtenus)
-## Résultats (tableau des relevés)
-## Analyse des résultats (explique les différences observées)
+## Ce que j'ai fait et comment
+Une sous-partie « ### » par étape : ce que j'ai fait, comment (outil, menus ou commandes, chaque commande dans un bloc de code avec le langage), le résultat obtenu.
+## Résultats
+Tableau des relevés.
+## Commandes utilisées
+Tableau | Commande | Ce qu'elle fait | Explication des options et arguments |, une ligne par commande (pas de doublon).
 ## Problèmes rencontrés et solutions
+Pour chaque problème : **le problème** (étape et ce que j'ai vu), **la cause**, **comment je l'ai résolu**, **état** (résolu ou à reprendre). Reprends le journal et les échanges. S'il n'y en a aucun, écris-le en une phrase.
+## Analyse des résultats
+Explique les différences observées et ce qu'elles montrent.
 ## Ce que j'ai appris
+3 à 6 puces.
 Ajoute un schéma mermaid si l'atelier s'y prête.`;
 }
 
@@ -218,11 +305,41 @@ Réponds UNIQUEMENT avec un objet JSON valide au format : ${EN_CLAIR_SCHEMA}`;
 }
 
 export function expliquer(at) {
-  return `Pour chaque étape de cet atelier, écris une brève explication (1 à 2 phrases simples, pour un débutant) : ce qu'est la notion principale de l'étape et à quoi elle sert. Ne donne pas la solution ni les commandes.
+  return `L'apprenant trouve les étapes de cet atelier trop succinctes pour apprendre. Pour CHAQUE étape, détaille-la pour un débutant, sans donner la solution (pas de commande exacte ni de valeur à taper).
 Atelier : ${at.title}
-Étapes :
-${(at.steps || []).map((s, i) => `${i + 1}. ${s.titre}${s.but ? ' — ' + s.but : ''}`).join('\n')}
-Réponds UNIQUEMENT avec un objet JSON valide : {"explications": ["explication de l'étape 1", "explication de l'étape 2", …]} avec exactement ${(at.steps || []).length} éléments, dans l'ordre.`;
+Environnement : ${at.env || 'non précisé'}
+Étapes actuelles :
+${(at.steps || []).map((s, i) => `${i + 1}. ${s.titre}${s.but ? ' — ' + s.but : ''}${(s.faire || []).length ? '\n   À faire : ' + s.faire.map(f => f.t).join(' ; ') : ''}`).join('\n')}
+Réponds UNIQUEMENT avec un objet JSON valide, avec exactement ${(at.steps || []).length} éléments dans "etapes", dans l'ordre :
+{"etapes": [{
+  "explication": "3 à 5 phrases simples : la notion principale de l'étape, comment elle fonctionne, à quoi elle sert, avec une comparaison de la vie courante si ça aide",
+  "pourquoi": "1 à 2 phrases : pourquoi cette étape est nécessaire ici et à quoi elle sert dans un vrai travail",
+  "faire": ["4 à 8 actions concrètes dans l'ordre, une par ligne, chacune disant OÙ agir (machine, logiciel, menu, outil ou type de commande) et CE QU'ON DOIT OBTENIR"],
+  "a_savoir": ["0 à 3 détails importants à comprendre (différence entre deux options, piège d'un réglage par défaut)"]
+}]}`;
+}
+
+// Explication détaillée d'une commande (bouton « Expliquer » de l'onglet Commandes).
+export function expliquerCommande(at, s, c) {
+  return `Explique en détail cette commande à un apprenant débutant, dans le contexte de son atelier.
+Atelier : ${at.title} · étape « ${s.titre} »${s.but ? ` (${s.but})` : ''}
+Commande (${c.os || 'système non précisé'}) :
+\`\`\`
+${c.cmd}
+\`\`\`
+Format Markdown, court et lisible sur un téléphone, dans cet ordre :
+**En une phrase** : ce que fait la commande.
+### Décortiquée
+Une puce par morceau, dans l'ordre où il apparaît (le nom de la commande, puis chaque option, chaque argument, chaque symbole comme | ; && > ou les guillemets) : \`le morceau\` → ce qu'il veut dire et pourquoi il est là.
+### Où la taper
+Quel outil, quel mode ou quels droits (ex. PowerShell en administrateur, mode « configure terminal » sous Cisco IOS, sudo sous Linux).
+### Ce que tu dois voir
+Le résultat attendu quand ça marche (court exemple de sortie si utile) et comment le lire.
+### Variantes utiles
+1 à 3 options ou commandes proches, utiles dans un vrai travail, avec leur rôle.
+### Attention
+Les erreurs fréquentes avec cette commande et ce qu'elles veulent dire. Mets « ⚠️ » si la commande peut casser quelque chose et dis comment revenir en arrière.
+Si tu n'es pas sûr d'une option, dis-le et indique comment vérifier (man, Get-Help, « ? » sous Cisco IOS). Pas d'introduction ni de conclusion.`;
 }
 
 export function fiches(at, transcript) {

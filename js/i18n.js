@@ -22,6 +22,8 @@ const PATTERNS = [
   [/(\d+) jours? d['’]affilée/g, (m, n) => `${n} ${pl(n, 'day', 'days')} in a row`],
   [/(\d+) jours? actifs? en tout/g, (m, n) => `${n} active ${pl(n, 'day', 'days')} in total`],
   [/(\d+)\/(\d+) étapes/g, '$1/$2 steps'],
+  [/Tentative (\d+)/g, 'Attempt $1'],
+  [/Recommencer l['’]atelier \(tentative (\d+)\)/g, 'Restart the workshop (attempt $1)'],
   [/(\d+) étapes?\b/g, (m, n) => `${n} ${pl(n, 'step', 'steps')}`],
   [/Gérer mes (\d+) cartes?/g, 'Manage my $1 cards'],
   [/cartes? à revoir aujourd['’]hui dont (\d+) nouvelles?/g, 'cards to review today, including $1 new'],
