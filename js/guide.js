@@ -7,7 +7,7 @@ import { md } from './md.js';
 import { $, $$, esc, toast, icon, copy, paintIcons, sheet, pickImages, compressImage, loading } from './ui.js';
 
 const head = titre => `<div class="row" style="margin-bottom:8px"><strong class="grow">${esc(titre)}</strong><button class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></div>`;
-const sig = at => JSON.stringify((at.labo || []).filter(x => x.valeur));
+export const sig = at => JSON.stringify((at.labo || []).filter(x => x.valeur));
 const secret = nom => /mot de passe|password|passwd|\bmdp\b|\bpin\b|\bclé\b|secret/i.test(nom || '');
 
 // ---------- Journal de l'atelier ----------
@@ -28,7 +28,7 @@ function resoudreEtape(at, i, comment) {
 // Écrit la procédure d'une étape et la garde dans l'atelier (relisible sans réseau).
 // Une seule écriture à la fois par étape : les autres demandes attendent la même.
 const encours = new Map();
-function ecrireMarche(ctx, i, opts) {
+export function ecrireMarche(ctx, i, opts) {
   const cle = ctx.at.id + ':' + i;
   let p = encours.get(cle);
   if (!p) { p = rediger(ctx, i, opts).finally(() => encours.delete(cle)); encours.set(cle, p); }

@@ -7,17 +7,50 @@ import { atelierSystem, hint, rapport, fiches, expliquer, expliquerCommande, enC
 import { mountChat, transcript, stripData } from '../chat.js';
 import { md } from '../md.js';
 import { askJSON, getAI, readyProviders, PROVIDERS } from '../ai.js';
-import { $, $$, esc, toast, icon, copy, download, slug, domainTag, sheet, pickImages, paintIcons, loading } from '../ui.js';
+import { $, $$, esc, toast, icon, copy, download, slug, domainTag, sheet, pickImages, paintIcons, loading, params } from '../ui.js';
 import { statusOf } from './verif.js';
 import { analysePhoto } from './photo.js';
 import { syncGroup, memberName, myName } from '../group.js';
-import { marcheSheet, verifierSheet, bugSheet, laboSheet, preparer, autoPreparer, consigneBloc, consigneSheet } from '../guide.js';
+import { marcheSheet, verifierSheet, bugSheet, laboSheet, preparer, autoPreparer, consigneBloc, consigneSheet, ecrireMarche, sig } from '../guide.js';
 import { visite } from '../visite.js';
 import { copier } from '../garde.js';
 import { PROGRAMME, sf } from '../programme.js';
 import { groupSheet, groupPane, addNote, groupRapport } from './groupe.js';
 
 const VIEWS = [['etabli', 'Établi', 'columns'], ['focus', 'Focus', 'focus'], ['chat', 'Conversation', 'chat']];
+
+// Menu d'un atelier : le même dans l'atelier (bouton « … ») et dans la liste des ateliers (« … » de chaque ligne).
+export function menuHTML(at) {
+  const item = (a, ico, t, style = '') => `<button class="item" data-a="${a}"${style}>${icon(ico)}<span class="grow">${t}</span></button>`;
+  return `<h2>${esc(at.title)}</h2>
+    <div class="label">Pendant le TP</div><div class="list">
+      ${item('prep', 'file', 'Préparer l\'atelier (toutes les marches à suivre)')}
+      ${item('labo', 'wrench', 'Mon labo (mes vraies valeurs)')}
+      ${item('claire', 'bulb', at.claire ? 'Réexpliquer l\'atelier plus simplement' : 'Expliquer l\'atelier simplement')}
+      ${item('explain', 'bulb', at.detaille ? 'Redétailler les étapes' : 'Détailler les étapes (explications, pourquoi, actions)')}
+      ${item('consigne', 'image', 'Consigne au propre et originale')}
+      ${item('programme', 'list', `Rattacher au programme${(at.programme || []).length ? ` (${at.programme.length})` : ''}`)}
+      ${item('recommencer', 'rotate', `Recommencer l'atelier${at.tentatives?.length ? ` (tentative ${at.tentatives.length + 2})` : ''}`)}
+      ${item('incident', 'wrench', 'Noter un incident rencontré')}
+    </div>
+    <div class="label">Après le TP</div><div class="list">
+      ${item('verif', 'play', 'Vérification par le formateur')}
+      ${item('rapport', 'file', 'Compte rendu de TP')}
+      ${item('fichefull', 'file', 'Fiche complète de l\'atelier (pour le refaire)')}
+      ${item('fiches', 'list', 'Créer des fiches pour le carnet')}
+      ${item('examen', 'play', 'Examen blanc chronométré')}
+    </div>
+    <div class="label">À plusieurs</div><div class="list">
+      ${item('groupe', 'chat', at.group ? 'Inviter et voir les membres' : 'Inviter un camarade (QR code)')}
+    </div>
+    <div class="label">Gérer</div><div class="list">
+      ${item('pdf', 'share', 'Exporter la fiche complète en PDF')}
+      ${item('md', 'share', 'Exporter la fiche en texte (.md)')}
+      ${item('rename', 'wrench', 'Renommer')}
+      ${item('archive', 'file', at.archived ? 'Ressortir des archives' : 'Archiver (gardé, mais rangé à part)')}
+      ${item('delete', 'trash', 'Supprimer l\'atelier', ' style="color:var(--err)"')}
+    </div>`;
+}
 
 export async function atelierView(v, id) {
   const at = await get('ateliers', id);
@@ -107,7 +140,7 @@ export async function atelierView(v, id) {
       </div>
       <div class="row">
         <div class="seg" role="group" aria-label="Vue">${VIEWS.map(([k, l]) => `<button data-view="${k}" class="${at.view === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <button class="icon-btn" data-menu aria-label="Plus d'actions">${icon('list')}</button>
+        <button class="btn sm" data-menu aria-label="Plus d'actions" style="font-size:18px;letter-spacing:1px;padding:0 14px">…</button>
       </div>
     </div>`;
   }
@@ -140,16 +173,16 @@ export async function atelierView(v, id) {
         ${s.but ? `<div class="small muted">${esc(s.but)}</div>` : ''}
         ${s.explication ? `<div class="small"><strong class="k-quoi">C'est quoi ?</strong> ${esc(s.explication)}</div>` : ''}
         ${savoir(s)}
-        ${s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
-        ${s.releves.length ? `<div class="grid2">${s.releves.map((r, j) => champRel(r, i, j)).join('')}</div>${remplirBtn(i)}` : ''}
+        ${marcheBloc(s, i)}
+        ${!s.marche && s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
+        ${s.releves.length ? `<div><div style="font-weight:600;margin-bottom:8px">Note ce que tu obtiens</div><div class="grid2">${s.releves.map((r, j) => champRel(r, i, j)).join('')}</div>${remplirBtn(i)}</div>` : ''}
         ${s.validation ? `<div class="small muted"><strong class="k-valider">Pour valider :</strong> ${esc(s.validation)}</div>` : ''}
-        ${s.done ? solutionHTML(s) : ''}
+        ${s.done && !s.marche ? solutionHTML(s) : ''}
         ${assignBox(s, i)}
         <div class="step-aide">
-          <button class="btn" data-marche="${i}">${icon('list')}Marche à suivre</button>
           <button class="btn" data-check="${i}">${icon('check')}Vérifier</button>
           <button class="btn" data-bug="${i}">${icon('wrench')}Ça bug</button>
-          <button class="btn hint" data-hint="${i}">${icon('bulb')}Indice${s.hint ? ' ' + Math.min(3, s.hint + 1) + '/3' : ''}</button>
+          ${s.marche ? `<button class="btn" data-marche="${i}">${icon('file')}En grand</button>` : ''}
         </div>
         <button class="btn block ${s.done ? 'ghost' : 'primary'}" data-done="${i}">${s.done ? 'Rouvrir' : 'Étape terminée'}</button>
       </div>` : ''}
@@ -198,6 +231,40 @@ export async function atelierView(v, id) {
   }
   // Jamais de secret dans les relevés (ils partent vers l'IA et le groupe).
   const secretRel = (champ, valeur) => /mot de passe|password|passwd|\bmdp\b|\bpin\b|secret|token|jeton|priv/i.test(champ) || /PRIVATE KEY/.test(valeur);
+
+  // ---------- Marche à suivre affichée directement dans l'étape ----------
+  // Elle est écrite une fois (à la création de l'atelier, ou à l'ouverture de l'étape) puis relue sans réseau.
+  const enEcriture = new Map(), rate = new Set();
+  function marcheBloc(s, i) {
+    if (s.marche) return `<div class="marche-inline"><div class="label" style="margin:0 0 6px">Marche à suivre</div><div class="md">${md(s.marche)}</div>${s.marcheLabo !== sig(at) ? '<p class="small" style="color:var(--hint)">« Mon labo » a changé depuis : touche « En grand » puis « Refaire » pour avoir tes valeurs.</p>' : ''}</div>`;
+    const en = enEcriture.get(i);
+    if (en != null) return `<div class="marche-inline" data-marche-zone="${i}">${en ? `<div class="md">${md(en, { streaming: true })}</div>` : '<p class="small muted"><span class="typing"></span> J\'écris la marche à suivre de cette étape…</p>'}</div>`;
+    return `<div class="marche-inline" data-marche-zone="${i}"><button class="btn primary" data-ecrire="${i}">${icon('list')}${rate.has(i) ? 'Réessayer d\'écrire la marche à suivre' : 'Écrire la marche à suivre'}</button></div>`;
+  }
+  function ecrireInline(i) {
+    const s = at.steps[i];
+    if (!s || s.marche || enEcriture.has(i)) return;
+    enEcriture.set(i, '');
+    rate.delete(i);
+    const zone = () => $(`[data-marche-zone="${i}"]`, v);
+    const z = zone(); if (z) z.innerHTML = marcheBloc(s, i).replace(/^<div[^>]*>|<\/div>$/g, '');
+    ecrireMarche(aide(), i, { onDelta: d => { enEcriture.set(i, (enEcriture.get(i) || '') + d); const z = zone(); if (z) z.innerHTML = `<div class="md">${md(enEcriture.get(i), { streaming: true })}</div>`; } })
+      .catch(e => { rate.add(i); toast(e.message, 5000); })
+      .finally(() => { enEcriture.delete(i); repeindreEtapes(); });
+  }
+  // L'étape affichée n'a pas encore sa marche : on l'écrit tout de suite.
+  function autoEcrire() {
+    if (!v.isConnected || !at.steps.length) return;
+    const i = at.view === 'focus' ? curIdx() : at.view === 'etabli' ? openStep : null;
+    if (i == null || i < 0 || !at.steps[i] || at.steps[i].marche || rate.has(i)) return;
+    if (!navigator.onLine) return;
+    ecrireInline(i);
+  }
+  // Redessine les étapes sans gêner une saisie en cours.
+  function repeindreEtapes() {
+    if (!v.isConnected || v.contains(document.activeElement?.closest('input, textarea, select'))) return;
+    refreshSide();
+  }
 
   // « Pourquoi ? » et « À savoir » : le détail qui aide à apprendre, pas la solution.
   function savoir(s) {
@@ -299,6 +366,7 @@ export async function atelierView(v, id) {
       const pb = $('[data-prep]', v); if (pb) pb.innerHTML = prepLabel();
       const pr = $('.at-progress', v); if (pr) pr.textContent = `${doneCount()}/${at.steps.length} étapes`;
       if (tab !== 'assistant') paintTools();
+      autoEcrire();
     } else if (at.view === 'focus') render();
   }
 
@@ -322,14 +390,15 @@ export async function atelierView(v, id) {
         ${s.explication ? `<p class="small" style="margin:8px 0 0"><strong class="k-quoi">C'est quoi ?</strong> ${esc(s.explication)}</p>` : ''}
         <div class="stack" style="margin-top:8px">${savoir(s)}</div>
       </div>
-      ${s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
+      ${marcheBloc(s, i)}
+      ${!s.marche && s.faire.length ? `<div class="list">${s.faire.map((f, j) => `<label class="check"><input type="checkbox" data-faire="${i}:${j}" ${f.done ? 'checked' : ''}><span>${esc(f.t)}</span></label>`).join('')}</div>` : ''}
       ${s.releves.length ? `<div><div style="font-weight:600;margin-bottom:10px">Note ce que tu obtiens</div><div class="grid2">${s.releves.map((r, j) => champRel(r, i, j)).join('')}</div>${remplirBtn(i)}<div class="small muted" style="margin-top:8px">ou envoie une photo de l'écran ou colle la sortie dans l'assistant : il note les valeurs pour toi.</div></div>` : ''}
       ${s.validation ? `<div class="small muted"><strong class="k-valider">Pour valider :</strong> ${esc(s.validation)}</div>` : ''}
-      ${s.done ? solutionHTML(s) : ''}
-      <button class="btn block" data-marche="${i}">${icon('list')}Marche à suivre</button>
+      ${s.done && !s.marche ? solutionHTML(s) : ''}
+      ${s.marche ? `<button class="btn block ghost" data-marche="${i}">${icon('file')}Ouvrir la marche à suivre en grand</button>` : ''}
     </div>
     <div class="focus-bar"><div class="in">
-      <div class="row3"><button class="btn hint" data-hint="${i}">${icon('bulb')}Indice</button><button class="btn" data-check="${i}">${icon('check')}Vérifier</button><button class="btn" data-bug="${i}">Ça bug</button></div>
+      <div class="row3"><button class="btn" data-fab>${icon('chat')}Assistant</button><button class="btn" data-check="${i}">${icon('check')}Vérifier</button><button class="btn" data-bug="${i}">Ça bug</button></div>
       <button class="btn primary big block" data-done="${i}">${s.done ? 'Étape suivante' : 'Étape terminée'}</button>
     </div></div>`;
   }
@@ -362,6 +431,7 @@ export async function atelierView(v, id) {
     if (at.view === 'chat') chatApi = mountChat($('[data-chat]', v), chatOpts());
     paintIcons(v);
     if (keep) window.scrollTo(0, y);
+    autoEcrire();
   }
 
   async function markDone(i) {
@@ -566,52 +636,35 @@ export async function atelierView(v, id) {
   }
 
   function menu() {
-    const sh = sheet(`<h2>${esc(at.title)}</h2>
-    <div class="label">Pendant le TP</div><div class="list">
-      <button class="item" data-a="prep">${icon('file')}<span class="grow">Préparer l'atelier (toutes les marches à suivre)</span></button>
-      <button class="item" data-a="labo">${icon('wrench')}<span class="grow">Mon labo (mes vraies valeurs)</span></button>
-      <button class="item" data-a="claire">${icon('bulb')}<span class="grow">${at.claire ? 'Réexpliquer l\'atelier plus simplement' : 'Expliquer l\'atelier simplement'}</span></button>
-      <button class="item" data-a="explain">${icon('bulb')}<span class="grow">${at.detaille ? 'Redétailler les étapes' : 'Détailler les étapes (explications, pourquoi, actions)'}</span></button>
-      <button class="item" data-a="consigne">${icon('image')}<span class="grow">Consigne au propre et originale</span></button>
-      <button class="item" data-a="programme">${icon('list')}<span class="grow">Rattacher au programme${(at.programme || []).length ? ` (${at.programme.length})` : ''}</span></button>
-      <button class="item" data-a="recommencer">${icon('play')}<span class="grow">Recommencer l'atelier${at.tentatives?.length ? ` (tentative ${at.tentatives.length + 2})` : ''}</span></button>
-      <button class="item" data-a="incident">${icon('wrench')}<span class="grow">Noter un incident rencontré</span></button>
-    </div>
-    <div class="label">Après le TP</div><div class="list">
-      <button class="item" data-a="verif">${icon('play')}<span class="grow">Vérification par le formateur</span></button>
-      <button class="item" data-a="rapport">${icon('file')}<span class="grow">Compte rendu de TP</span></button>
-      <button class="item" data-a="fichefull">${icon('file')}<span class="grow">Fiche complète de l'atelier (pour le refaire)</span></button>
-      <button class="item" data-a="fiches">${icon('list')}<span class="grow">Créer des fiches pour le carnet</span></button>
-      <button class="item" data-a="examen">${icon('play')}<span class="grow">Examen blanc chronométré</span></button>
-    </div>
-    <div class="label">À plusieurs</div><div class="list">
-      <button class="item" data-a="groupe">${icon('chat')}<span class="grow">${at.group ? 'Inviter et voir les membres' : 'Inviter un camarade (QR code)'}</span></button>
-    </div>
-    <div class="label">Gérer</div><div class="list">
-      <button class="item" data-a="rename">${icon('wrench')}<span class="grow">Renommer</span></button>
-      <button class="item" data-a="delete" style="color:var(--err)">${icon('trash')}<span class="grow">Supprimer l'atelier</span></button>
-    </div>`);
-    sh.el.addEventListener('click', async e => {
+    const sh = sheet(menuHTML(at));
+    sh.el.addEventListener('click', e => {
       const a = e.target.closest('[data-a]')?.dataset.a;
       if (!a) return;
       sh.close();
-      if (a === 'recommencer') recommencer();
-      if (a === 'programme') programmeSheet();
-      if (a === 'verif') location.hash = '#/verif/' + at.id;
-      if (a === 'rapport') genRapport();
-      if (a === 'prep') auto ? toast('Préparation déjà en cours') : preparer(aide());
-      if (a === 'labo') laboSheet(aide());
-      if (a === 'groupe') groupSheet(at, () => render(true));
-      if (a === 'fiches') genFiches();
-      if (a === 'explain') genExplications();
-      if (a === 'claire') genClaire(!!at.claire);
-      if (a === 'fichefull') ficheSheet();
-      if (a === 'examen') location.hash = '#/examen/' + at.id;
-      if (a === 'incident') location.hash = '#/incidents?atelier=' + at.id;
-      if (a === 'consigne') consigneSheet(aide());
-      if (a === 'rename') { const t = prompt('Nouveau nom', at.title); if (t) { at.title = t.trim(); await save(); render(); } }
-      if (a === 'delete' && confirm('Supprimer définitivement cet atelier, son plan et ses échanges ?')) { await del('ateliers', at.id); location.hash = '#/ateliers'; }
+      lancer(a);
     });
+  }
+  // Une option du menu (aussi appelée depuis le « … » de la liste des ateliers, via #/atelier/id?a=…).
+  async function lancer(a) {
+    if (a === 'recommencer') recommencer();
+    if (a === 'programme') programmeSheet();
+    if (a === 'verif') location.hash = '#/verif/' + at.id;
+    if (a === 'rapport') genRapport();
+    if (a === 'prep') auto ? toast('Préparation déjà en cours') : preparer(aide());
+    if (a === 'labo') laboSheet(aide());
+    if (a === 'groupe') groupSheet(at, () => render(true));
+    if (a === 'fiches') genFiches();
+    if (a === 'explain') genExplications();
+    if (a === 'claire') genClaire(!!at.claire);
+    if (a === 'fichefull') ficheSheet();
+    if (a === 'examen') location.hash = '#/examen/' + at.id;
+    if (a === 'incident') location.hash = '#/incidents?atelier=' + at.id;
+    if (a === 'consigne') consigneSheet(aide());
+    if (a === 'pdf') printMd('Fiche · ' + at.title, ficheMd(at));
+    if (a === 'md') download(slug(at.title) + '-fiche.md', ficheMd(at));
+    if (a === 'archive') { at.archived = !at.archived; await save(); toast(at.archived ? 'Atelier archivé' : 'Atelier ressorti'); }
+    if (a === 'rename') { const t = prompt('Nouveau nom', at.title); if (t) { at.title = t.trim(); await save(); render(); } }
+    if (a === 'delete' && confirm('Supprimer définitivement cet atelier, son plan et ses échanges ?')) { await del('ateliers', at.id); location.hash = '#/ateliers'; }
   }
 
   // Recommencer l'atelier : la progression repart de zéro, la tentative précédente est archivée,
@@ -692,6 +745,7 @@ export async function atelierView(v, id) {
     if (d.voirrap !== undefined) return genRapport();
     if (d.detail !== undefined) { t.disabled = true; return genExplications(); }
     if (d.remplir) return remplir(+d.remplir, t);
+    if (d.ecrire) return ecrireInline(+d.ecrire);
     if (d.explcmd) return cmdSheet(...d.explcmd.split(':').map(Number));
     if (d.done) { if (at.claire && !at.claireSeen) { at.claireSeen = true; } return markDone(+d.done); }
     if (d.hint) return askHint(+d.hint);
@@ -743,15 +797,18 @@ export async function atelierView(v, id) {
 
   render();
 
-  if (at.steps.length && at.view === 'etabli') visite();
+  // Option choisie dans le « … » de la liste des ateliers.
+  const demande = params().a;
+  if (demande) { history.replaceState(null, '', '#/atelier/' + at.id); setTimeout(() => lancer(demande), 50); }
+  else if (at.steps.length && at.view === 'etabli') visite();
 
-  // Nouvel atelier (ou atelier recommencé) : tout se prépare tout seul pendant qu'on lit le plan.
-  if (at.autoPrep && at.steps.length) lancerPrep();
+  // Nouvel atelier, atelier recommencé ou ancien atelier sans marches : tout se prépare tout seul pendant qu'on lit le plan.
+  if (at.steps.length && (at.autoPrep || (navigator.onLine && at.steps.some(x => !x.marche)))) lancerPrep();
   function lancerPrep() {
     const ac = new AbortController();
     const quitter = () => { if (!location.hash.startsWith('#/atelier/' + at.id)) { ac.abort(); window.removeEventListener('hashchange', quitter); } };
     window.addEventListener('hashchange', quitter);
-    const maj = () => { const b = $('[data-prep]', v); if (b) b.innerHTML = prepLabel(); };
+    const maj = () => { const b = $('[data-prep]', v); if (b) b.innerHTML = prepLabel(); repeindreEtapes(); };
     auto = true;
     maj();
     autoPreparer(aide(), ac.signal, maj).finally(() => { auto = false; maj(); window.removeEventListener('hashchange', quitter); });

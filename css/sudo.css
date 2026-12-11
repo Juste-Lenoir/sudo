@@ -617,3 +617,8 @@ html.installee, html.installee body { overscroll-behavior-y: contain; }
 .k-quoi { color: #7DD3FC; }
 .k-valider { color: var(--brand); }
 .k-bad { color: var(--err); }
+
+/* Marche à suivre affichée directement dans l'étape */
+.marche-inline { border-left: 3px solid var(--brand); padding: 4px 0 4px 12px; }
+.marche-inline .md { font-size: 15px; }
+.marche-inline .md h3, .marche-inline .md h4 { margin-top: 12px; }

@@ -6,6 +6,7 @@ import { askJSON } from '../ai.js';
 import { analyse, base } from '../prompts.js';
 import { $, esc, toast, domainTag, fmtDate, icon, autoGrow, setupDictation, pickImages, loading, paintIcons, sheet, download, slug } from '../ui.js';
 import { statusOf } from './verif.js';
+import { menuHTML } from './atelier.js';
 
 export const EXEMPLE = `Atelier VMWare :
 Téléchargez VMWARE et créez trois machines virtuelles :
@@ -48,16 +49,13 @@ export async function ateliersList(v) {
   paintIcons(v);
 }
 
-// Archiver, exporter ou supprimer un atelier depuis la liste.
+// « … » d'une ligne : toutes les options de l'atelier (le même menu que dans l'atelier).
+// Ce qui se fait sans ouvrir l'atelier est fait ici ; le reste ouvre l'atelier et lance l'option.
 async function actions(id, redessiner) {
   const at = await get('ateliers', id);
   if (!at) return redessiner();
-  const sh = sheet(`<h2>${esc(at.title)}</h2><div class="list">
-    <button class="item" data-a="archive">${icon('file')}<span class="grow">${at.archived ? 'Ressortir des archives' : 'Archiver (gardé, mais rangé à part)'}</span></button>
-    <button class="item" data-a="pdf">${icon('share')}<span class="grow">Exporter la fiche complète en PDF</span></button>
-    <button class="item" data-a="md">${icon('share')}<span class="grow">Exporter la fiche en texte (.md)</span></button>
-    <button class="item" data-a="delete" style="color:var(--err)">${icon('trash')}<span class="grow">Supprimer</span></button>
-  </div>`);
+  const sh = sheet(menuHTML(at));
+  paintIcons(sh.el);
   sh.el.addEventListener('click', async e => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (!a) return;
@@ -66,13 +64,23 @@ async function actions(id, redessiner) {
     if (a === 'archive') {
       at.archived = !at.archived;
       await put('ateliers', at);
-      sh.close(); toast(at.archived ? 'Atelier archivé' : 'Atelier ressorti'); redessiner();
+      sh.close(); toast(at.archived ? 'Atelier archivé' : 'Atelier ressorti'); return redessiner();
+    }
+    if (a === 'rename') {
+      const t = prompt('Nouveau nom', at.title);
+      if (t) { at.title = t.trim(); at.updatedAt = Date.now(); await put('ateliers', at); }
+      sh.close(); return redessiner();
     }
     if (a === 'delete') {
       if (!confirm(`Supprimer définitivement « ${at.title} », son plan et ses échanges ?${at.group ? ' Tes camarades gardent le leur.' : ''}`)) return;
       await del('ateliers', at.id);
-      sh.close(); toast('Atelier supprimé'); redessiner();
+      sh.close(); toast('Atelier supprimé'); return redessiner();
     }
+    sh.close();
+    if (a === 'verif') location.hash = '#/verif/' + at.id;
+    else if (a === 'examen') location.hash = '#/examen/' + at.id;
+    else if (a === 'incident') location.hash = '#/incidents?atelier=' + at.id;
+    else location.hash = `#/atelier/${at.id}?a=${a}`;
   });
 }
 
