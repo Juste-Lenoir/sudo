@@ -4,7 +4,7 @@ import { scanSheet, dessinerQR, envoyer } from '../partage.js';
 import { chat } from '../ai.js';
 import { md } from '../md.js';
 import { config, account } from '../sync.js';
-import { createGroup, joinGroup, inviteLink, parseInvite, setMyRole, setRoleOf, leaveGroup, timeline, groupRapportPrompt, myName } from '../group.js';
+import { createGroup, joinGroup, inviteLink, parseInvite, setMyRole, setRoleOf, leaveGroup, timeline, groupRapportPrompt, myName, partagerConversation } from '../group.js';
 import { $, esc, icon, toast, copy, sheet, download, slug, paintIcons, loading, params } from '../ui.js';
 
 const ago = ts => new Date(ts).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -21,7 +21,7 @@ export async function rejoindreView(v) {
     <div class="row" style="margin-bottom:12px"><a class="icon-btn" href="#/ateliers" aria-label="Retour">${icon('back')}</a><h1 style="margin:0">${p.c ? 'Rejoindre cet atelier ?' : 'Rejoindre un atelier'}</h1></div>
     ${p.c ? '' : `<button class="btn primary big" data-scan style="margin-bottom:12px">${icon('camera')}Scanner un QR code</button>`}
     <form class="card stack" style="max-width:520px" data-join>
-      <p class="small muted" style="margin:0">Le créateur du groupe te donne un lien ou un code de 6 caractères. Tu gardes ta propre conversation avec l’assistant et ta propre vérification de fin d’atelier ; tes clés d’IA ne sont jamais partagées.</p>
+      <p class="small muted" style="margin:0">Le créateur du groupe te donne un lien ou un code de 6 caractères. La conversation avec l’assistant est commune si le créateur la partage ; ce que tu as écrit avant reste à toi. Tu gardes ta propre vérification de fin d’atelier ; tes clés d’IA ne sont jamais partagées.</p>
       <label class="field">Code du groupe<input class="input mono" name="code" required maxlength="6" value="${esc(p.c || '')}" placeholder="ABC234" style="font-size:22px;letter-spacing:4px;text-transform:uppercase;max-width:200px" autocomplete="off"></label>
       <label class="field">Ton prénom (visible par le groupe)<input class="input" name="name" required value="${esc(prof.prenom)}"></label>
       ${!inv && !own ? '<p class="small" style="color:var(--hint);margin:0">Avec un code seul, il faut le lien d’invitation complet (il indique où se trouve le groupe). Demande au créateur de t’envoyer le lien.</p>' : ''}
@@ -48,7 +48,7 @@ export async function groupSheet(at, onChange) {
   if (!at.group) {
     const acc = await account();
     const sh = sheet(`<div class="row"><h2 style="margin:0">Travailler en groupe</h2><span class="grow"></span><button class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></div>
-      <p class="small">Tes camarades rejoignent avec un code : vous partagez la consigne, le plan, la répartition des étapes et des notes. Chacun garde sa conversation avec l’assistant et sa vérification de fin d’atelier.</p>
+      <p class="small">Tes camarades rejoignent avec un code : vous partagez la consigne, le plan, la répartition des étapes et des notes. Tu pourras aussi partager ta conversation avec l’assistant. Chacun garde sa vérification de fin d’atelier.</p>
       ${acc ? `<button class="btn primary big block" data-create>Créer le groupe</button>` : `<p class="small" style="color:var(--hint)">Pour créer un groupe, connecte d’abord sudo à ton compte Supabase gratuit.</p><a class="btn primary block" href="#/compte">Configurer la synchronisation</a>`}
       <div class="small" data-err style="color:var(--err);margin-top:8px"></div>`);
     $('[data-create]', sh.el)?.addEventListener('click', async e => {
@@ -74,6 +74,12 @@ export async function groupSheet(at, onChange) {
     <h3 style="margin:16px 0 8px">Membres · ${members.length}</h3>
     <div class="list" style="background:var(--raised)">${members.map(m => `<div class="item"><div class="grow" style="min-width:0"><div class="t">${esc(m.name || '?')}${m.user_id === me ? ' <span class="muted small">(toi)</span>' : ''}</div>
       ${m.user_id === me || at.group.owner ? `<input class="input sm" data-role="${m.user_id}" value="${esc(m.role)}" placeholder="Rôle (ex. : câblage, config du switch)" style="margin-top:6px">` : `<div class="s">${esc(m.role || 'pas de rôle')}</div>`}</div></div>`).join('')}</div>
+    <h3 style="margin:16px 0 8px">Conversation avec l’assistant</h3>
+    <div class="card stack" style="background:var(--raised)">
+      ${at.group.owner ? `<label class="check"><input type="checkbox" data-partage ${at.gpartage?.on ? 'checked' : ''}><span>Partager la conversation avec le groupe</span></label>
+      <p class="small muted" style="margin:0">Tout le groupe voit tes échanges depuis le début (photos comprises), et les nouveaux messages de chacun arrivent chez tous. Vérifie qu’il n’y a pas de mot de passe dedans.</p>`
+      : `<p class="small" style="margin:0">${at.gpartage?.on ? 'Conversation partagée : tes nouveaux messages sont visibles par tout le groupe.' : 'Chacun a sa propre conversation. Seul le créateur du groupe peut partager la sienne.'}</p>`}
+    </div>
     <div class="row" style="margin-top:14px"><button class="btn ghost danger" data-leave>Quitter le groupe</button></div>`);
   dessinerQR($('[data-qr]', sh.el), link);
   $('[data-share]', sh.el).onclick = async () => {
@@ -89,6 +95,14 @@ export async function groupSheet(at, onChange) {
       const m = members.find(x => x.user_id === r); if (m) m.role = e.target.value.trim();
       toast('Rôle enregistré');
     } catch (x) { toast(x.message); }
+  });
+  $('[data-partage]', sh.el)?.addEventListener('change', async e => {
+    const box = e.target, on = box.checked;
+    if (!on && !confirm('Arrêter le partage ? Les messages sont retirés du groupe en ligne, mais ceux déjà reçus restent sur les appareils de tes camarades.')) { box.checked = true; return; }
+    box.disabled = true;
+    try { await partagerConversation(at, on); toast(on ? 'Conversation partagée avec le groupe' : 'Conversation plus partagée'); onChange(); }
+    catch (x) { toast('Pas encore envoyé : ' + x.message + '. Nouvel essai automatique.', 5000); }
+    box.disabled = false;
   });
   $('[data-leave]', sh.el).onclick = async () => {
     if (!confirm('Quitter le groupe ? L’atelier reste sur ton appareil, mais ne se met plus à jour avec le groupe.')) return;

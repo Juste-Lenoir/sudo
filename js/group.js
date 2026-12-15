@@ -1,7 +1,9 @@
 // Ateliers en groupe : consigne, plan, répartition des tâches et notes partagés entre élèves.
 // Chaque élément (le plan, chaque étape, chaque note) se synchronise séparément :
 // deux élèves qui cochent deux étapes différentes ne s'écrasent jamais.
-// Restent personnels : la conversation avec l'assistant, les indices, la vérification de fin d'atelier.
+// La conversation avec l'assistant est personnelle, sauf si le créateur du groupe la partage (at.gpartage) :
+// chaque message devient alors un élément, et tout le groupe suit la même conversation.
+// Restent personnels : les indices, la vérification de fin d'atelier.
 import { get, put, uid, dbAll, putQuiet, getProfile } from './store.js';
 import { connection, externalize, internalize } from './cloud.js';
 import { conn as myConn } from './sync.js';
@@ -18,8 +20,49 @@ function itemsOf(at) {
   (at.steps || []).forEach((s, i) => { const { hint, showCmd, ...rest } = s; it['step:' + i] = rest; });
   for (const n of at.gnotes || []) it['note:' + n.id] = n;
   if (at.grapport) it.rapport = at.grapport;
+  if (at.gpartage) it.partage = at.gpartage;
+  if (at.gpartage?.on) (at.chat || []).forEach((m, i) => { if (partageable(at, m)) it['chat:' + cleMsg(m)] = messagePartage(at, m, i); });
   return it;
 }
+
+// ---- Conversation partagée ----
+// Clé stable d'un message : la même sur tous les appareils (les vieux messages sans heure utilisent leur texte).
+function cleMsg(m) {
+  if (m.gid) return m.gid;
+  if (m.ts) return `${m.ts}-${m.role[0]}`;
+  let h = 5381;
+  for (const c of m.role + (m.text || '')) h = ((h * 33) ^ c.codePointAt(0)) >>> 0;
+  return 'x' + h.toString(36);
+}
+// Le créateur partage tout son historique ; les autres, seulement ce qu'ils écrivent après l'activation.
+function partageable(at, m) {
+  if (m.live || m.queued || m.error || !(m.text || m.images?.length)) return false;
+  return !!m.par || !!at.group.owner || (m.ts || 0) >= at.gpartage.depuis;
+}
+// Un message à part (2e avis, réponse gardée, message sans heure) se range juste après celui qui le précède.
+const aPart = m => m.second !== undefined || !m.ts;
+function messagePartage(at, m, i) {
+  const { live, queued, ...r } = m;
+  return { ...r, gid: cleMsg(m), par: m.par || at.group.me, ...(aPart(m) ? { apres: m.apres ?? (i ? cleMsg(at.chat[i - 1]) : '') } : {}) };
+}
+function rangerMessage(chat, m) {
+  let i = -1;
+  if (aPart(m)) {
+    i = chat.findIndex(x => cleMsg(x) === m.apres);
+    if (i < 0 && m.apres) i = chat.length - 1;
+  } else {
+    chat.forEach((x, j) => { if (!aPart(x) && x.ts <= m.ts) i = j; });
+    while (i + 1 < chat.length && aPart(chat[i + 1])) i++;
+  }
+  chat.splice(i + 1, 0, m);
+}
+export async function partagerConversation(at, on) {
+  at.gpartage = { on, depuis: on ? Date.now() : 0 };
+  await put('ateliers', at);
+  await syncGroup(at);
+}
+// Ce qui est retenu pour savoir si un élément a changé (un message : une empreinte courte, pas ses photos).
+const empreinte = (k, v) => (k.startsWith('chat:') ? `${(v.text || '').length}|${v.images?.length || 0}|${v.role}` : JSON.stringify(v));
 
 // Envoie ce qui a changé ici depuis la dernière synchro du groupe.
 async function pushGroup(at, c) {
@@ -28,11 +71,16 @@ async function pushGroup(at, c) {
   const me = await myName(at);
   const rows = [];
   for (const [k, v] of Object.entries(items)) {
-    const str = JSON.stringify(v);
+    const str = empreinte(k, v);
     if (at.gsnap[k] === str) continue;
+    if (k.startsWith('chat:')) { // l'auteur reste connu même si le partage s'arrête puis reprend
+      const m = at.chat.find(x => cleMsg(x) === v.gid);
+      if (m) { m.gid = v.gid; m.par = v.par; if ('apres' in v) m.apres = v.apres; }
+    }
     rows.push({ k, str, row: { group_id: at.group.id, id: k, data: await externalize(c, v, `g/${at.group.id}`, uploaded), deleted: false, mtime: Date.now(), author: me } });
   }
   for (const k of Object.keys(at.gsnap)) {
+    if (k.startsWith('chat:') && at.gpartage?.on) continue; // un message absent ici n'est jamais effacé chez les autres
     if (!(k in items) && at.gsnap[k] !== null) rows.push({ k, str: null, row: { group_id: at.group.id, id: k, data: null, deleted: true, mtime: Date.now(), author: me } });
   }
   if (!rows.length) return false;
@@ -51,6 +99,17 @@ async function pullGroup(at, c) {
       if (r.deleted) {
         if (k.startsWith('note:')) at.gnotes = (at.gnotes || []).filter(n => 'note:' + n.id !== k);
         if (k === 'rapport') delete at.grapport;
+      } else if (k === 'partage') {
+        at.gpartage = r.data;
+      } else if (k.startsWith('chat:')) {
+        at.chat ||= [];
+        const deja = at.chat.find(m => cleMsg(m) === r.data.gid);
+        if (deja && at.gsnap[k] === empreinte(k, r.data)) { at.gseq = r.seq; continue; } // mon propre message qui revient
+        const m = await internalize(c, r.data, deja);
+        if (m.images) m.images = m.images.filter(Boolean);
+        // Toujours le même tableau et les mêmes objets : la discussion affichée les utilise.
+        const ici = at.chat.find(x => cleMsg(x) === m.gid);
+        if (ici) Object.assign(ici, m); else rangerMessage(at.chat, m);
       } else if (k === 'meta') {
         const m = await internalize(c, r.data, Object.fromEntries(META.map(x => [x, at[x]])));
         for (const x of META) if (m[x] != null) at[x] = m[x];
@@ -64,7 +123,7 @@ async function pullGroup(at, c) {
         at.gnotes.sort((a, b) => a.ts - b.ts);
       } else if (k === 'rapport') at.grapport = r.data;
       const now = itemsOf(at)[k];
-      at.gsnap[k] = now === undefined ? null : JSON.stringify(now);
+      at.gsnap[k] = now === undefined ? null : empreinte(k, now);
       at.gseq = r.seq;
       changed = true;
     }
@@ -89,6 +148,8 @@ export async function syncGroup(at, { members = true, pullFirst = false } = {}) 
   const c = groupConn(at);
   await c.load();
   if (!c.user) throw new Error('Rejoins à nouveau le groupe avec son code');
+  // Groupe rejoint avec une version qui ignorait la conversation partagée : tout relire une fois.
+  if (!at.gchatOk) { at.gseq = 0; at.gchatOk = true; }
   let changed = pullFirst ? await pullGroup(at, c) : false;
   const pushed = await pushGroup(at, c);
   if (!pullFirst) changed = await pullGroup(at, c);
@@ -148,7 +209,7 @@ export async function setRoleOf(at, userId, role) {
 export async function leaveGroup(at) {
   const c = groupConn(at);
   try { await c.remove('group_members', `group_id=eq.${at.group.id}&user_id=eq.${c.user.id}`); } catch { /* hors ligne */ }
-  delete at.group; delete at.gsnap; delete at.gseq; delete at.gmembers;
+  delete at.group; delete at.gsnap; delete at.gseq; delete at.gmembers; delete at.gpartage; delete at.gchatOk;
   await put('ateliers', at);
 }
 

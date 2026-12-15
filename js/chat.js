@@ -31,7 +31,7 @@ export function readData(text) {
 }
 export const stripData = t => String(t).replace(/```sudo[\s\S]*?(```|$)/g, '').trim();
 
-export function mountChat(root, { messages, system, save, quick = [], placeholder = 'Écris, dicte ou envoie une photo…', empty = '', onData, task = 'best' }) {
+export function mountChat(root, { messages, system, save, quick = [], placeholder = 'Écris, dicte ou envoie une photo…', empty = '', onData, task = 'best', auteur = () => '' }) {
   root.classList.add('chat');
   root.innerHTML = `
     <div class="chat-log" aria-live="polite"></div>
@@ -49,16 +49,17 @@ export function mountChat(root, { messages, system, save, quick = [], placeholde
   const thumbs = $('.chat-thumbs', root), sendBtn = $('.send', root);
   let pending = [];
   let busy = null;
-  let streamingIdx = -1;
+  let streamingMsg = null;
   autoGrow(ta);
   setupDictation($('.mic', root), ta);
 
   const bubble = (m, i) => {
     if (m.role === 'user') {
-      return `<div class="msg user">${m.images?.length ? `<div class="msg-imgs">${m.images.map(u => `<img src="${esc(u)}" alt="photo jointe">`).join('')}</div>` : ''}${m.text ? `<div>${esc(m.text).replace(/\n/g, '<br>')}</div>` : ''}</div>`;
+      const qui = auteur(m); // conversation de groupe : qui a écrit (vide pour mes messages)
+      return `<div class="msg user">${qui ? `<div class="label" data-noi18n>${esc(qui)}</div>` : ''}${m.images?.length ? `<div class="msg-imgs">${m.images.map(u => `<img src="${esc(u)}" alt="photo jointe">`).join('')}</div>` : ''}${m.text ? `<div>${esc(m.text).replace(/\n/g, '<br>')}</div>` : ''}</div>`;
     }
     if (m.queued) return `<div class="msg ai queued"><div class="msg-body small muted">${icon('cloud')} Pas de réseau : ta demande est gardée et partira toute seule au retour de la connexion.</div></div>`;
-    const live = busy && i === streamingIdx;
+    const live = busy && m === streamingMsg;
     const data = !live && readData(m.text);
     const ok = data?.valider?.length ? `<div class="msg-ok">${icon('check')}Étape${data.valider.length > 1 ? 's' : ''} ${data.valider.join(', ')} validée${data.valider.length > 1 ? 's' : ''}</div>` : '';
     const actions = m.text && !m.error && !live
@@ -68,6 +69,12 @@ export function mountChat(root, { messages, system, save, quick = [], placeholde
     return `<div class="msg ai${m.error ? ' err' : ''}">${m.second ? '<div class="label">Deuxième avis</div>' : ''}${ok}<div class="msg-body md">${body}</div><div class="msg-meta">${esc(m.providerName || '')}${actions}</div></div>`;
   };
 
+  // Nouveaux messages venus du groupe : sans faire sauter la lecture si on est remonté plus haut.
+  function refresh() {
+    const y = log.scrollTop, enBas = log.scrollHeight - y - log.clientHeight < 80;
+    renderAll();
+    if (!enBas) log.scrollTop = y;
+  }
   function renderAll() {
     log.innerHTML = messages.length ? messages.map(bubble).join('') : `<div class="chat-empty">${empty}</div>`;
     scroll();
@@ -82,13 +89,13 @@ export function mountChat(root, { messages, system, save, quick = [], placeholde
 
   async function runAI(ai, ctx, sys, opts = {}) {
     delete ai.queued;
-    streamingIdx = messages.indexOf(ai);
+    ai.live = true; // en cours d'écriture : pas encore partagé avec le groupe
+    streamingMsg = ai;
     busy = new AbortController();
     setBusy(true);
     renderAll();
-    const el = log.children[streamingIdx]?.querySelector('.msg-body');
     let raf = 0;
-    const paint = () => { raf = 0; if (el) el.innerHTML = md(stripData(ai.text), { streaming: true }); scroll(); };
+    const paint = () => { raf = 0; const el = log.children[messages.indexOf(ai)]?.querySelector('.msg-body'); if (el) el.innerHTML = md(stripData(ai.text), { streaming: true }); scroll(); };
     try {
       const r = await chat({ system: sys, messages: ctx, signal: busy.signal, onInfo: toast, task, onDelta: t => { ai.text += t; if (!raf) raf = requestAnimationFrame(paint); }, ...opts });
       ai.text = r.text;
@@ -99,6 +106,7 @@ export function mountChat(root, { messages, system, save, quick = [], placeholde
       else { ai.error = true; ai.text = e.message; }
     }
     busy = null;
+    delete ai.live;
     setBusy(false);
     const data = !ai.error && readData(ai.text);
     if (data && onData) await onData(data);
@@ -207,7 +215,7 @@ export function mountChat(root, { messages, system, save, quick = [], placeholde
 
   renderAll();
   return {
-    send, render: renderAll, isBusy: () => !!busy, focus: () => ta.focus(),
+    send, render: renderAll, refresh, isBusy: () => !!busy, hasDraft: () => !!(ta.value.trim() || pending.length), focus: () => ta.focus(),
     attach: imgs => { pending.push(...imgs); drawThumbs(); ta.focus(); },
     setText: t => { ta.value = t; ta.dispatchEvent(new Event('input')); ta.focus(); },
   };

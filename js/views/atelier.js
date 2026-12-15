@@ -56,21 +56,36 @@ export async function atelierView(v, id) {
   const at = await get('ateliers', id);
   if (!at) { v.innerHTML = '<div class="empty">Atelier introuvable.</div>'; return; }
   at.chat ||= []; at.steps ||= []; at.clarifs ||= []; at.photos ||= [];
+  at.chat.forEach(m => { delete m.live; }); // réponse coupée par une fermeture de l'app
   const prof = await getProfile();
   let tab = 'assistant';
-  let chatApi = null;
+  let chatApi = null, feuilleApi = null; // discussion dans la page, discussion dans une feuille
 
   // En groupe : chaque enregistrement part aussi vers le groupe (regroupé sur 1,5 s).
   let gTimer = null, gBusy = false;
-  const groupSync = async (repaint = false) => {
+  const groupSync = async () => {
     if (!at.group || gBusy || !navigator.onLine) return;
     gBusy = true;
     try {
       const changed = await syncGroup(at);
-      if (changed && repaint && v.isConnected && !v.contains(document.activeElement?.closest('input, textarea, select'))) render(true);
+      if (changed) nouvelles();
     } catch { /* hors ligne : on réessaiera */ }
     gBusy = false;
   };
+  // Affiche ce que les autres ont changé, sans couper une réponse en cours ni effacer une saisie.
+  let aRepeindre = false;
+  function nouvelles() {
+    if (!v.isConnected) return;
+    feuilleApi?.refresh();
+    const champ = document.activeElement?.closest('input, textarea, select');
+    const saisie = champ && v.contains(champ);
+    if (chatApi && (chatApi.isBusy() || chatApi.hasDraft() || (saisie && champ.closest('[data-chat]')))) {
+      chatApi.refresh();
+      if (!saisie || champ.closest('[data-chat]')) refreshSide(); else aRepeindre = true;
+    } else if (saisie) { chatApi?.refresh(); aRepeindre = true; }
+    else render(true);
+  }
+  v.addEventListener('focusout', () => { if (aRepeindre) setTimeout(() => { if (aRepeindre) { aRepeindre = false; nouvelles(); } }, 500); });
   const save = async () => {
     at.updatedAt = Date.now(); await put('ateliers', at);
     if (at.group) { clearTimeout(gTimer); gTimer = setTimeout(() => groupSync(), 1500); }
@@ -99,7 +114,8 @@ export async function atelierView(v, id) {
   function chatOpts() {
     return {
       messages: at.chat, system, save, onData,
-      placeholder: 'Ton résultat, ta question ou une photo…',
+      auteur: m => (at.group && m.par && m.par !== at.group.me ? memberName(at, m.par) || 'Groupe' : ''),
+      placeholder: at.group && at.gpartage?.on ? 'Message visible par tout le groupe…' : 'Ton résultat, ta question ou une photo…',
       empty: 'Colle une sortie de commande, envoie une photo de ton écran ou pose ta question. L\'assistant valide les étapes et remplit tes relevés.',
       quick: [
         { label: 'Indice', text: () => nextHint() },
@@ -474,11 +490,12 @@ export async function atelierView(v, id) {
   const etroit = () => matchMedia('(max-width: 999px)').matches;
   function chatSheet(then) {
     const sh = sheet(`<div class="row" style="margin-bottom:8px"><strong>Assistant</strong><span class="grow"></span><button class="icon-btn" data-close aria-label="Fermer">${icon('x')}</button></div><div data-chat style="height:62vh;display:flex;flex-direction:column;background:var(--card);border-radius:14px"></div>`, { onClose: () => {
+      feuilleApi = null;
       if (!v.isConnected) return;
       if (at.view === 'focus') return render();
       if (at.view === 'etabli') { refreshSide(); if (tab === 'assistant') paintTools(); }
     } });
-    const api = mountChat($('[data-chat]', sh.el), chatOpts());
+    const api = feuilleApi = mountChat($('[data-chat]', sh.el), chatOpts());
     then?.(api);
   }
 
@@ -493,6 +510,7 @@ export async function atelierView(v, id) {
   // ---------- Rendu ----------
   function render(keep) {
     const y = window.scrollY;
+    chatApi = null;
     v.innerHTML = at.view === 'focus' ? focus() : at.view === 'chat' ? convo() : etabli();
     if (at.view === 'etabli') paintTools();
     if (at.view === 'chat') chatApi = mountChat($('[data-chat]', v), chatOpts());
@@ -903,8 +921,8 @@ export async function atelierView(v, id) {
   }
 
   // Groupe : nouvelles des autres toutes les 5 s (page visible). Mes appareils : rechargement si l'atelier change ailleurs.
-  if (at.group) groupSync(true);
-  const poll = setInterval(() => { if (!v.isConnected) return clearInterval(poll); if (at.group && !document.hidden) groupSync(true); }, 5000);
+  if (at.group) groupSync();
+  const poll = setInterval(() => { if (!v.isConnected) return clearInterval(poll); if (at.group && !document.hidden) groupSync(); }, 5000);
   const onRemote = async e => {
     if (!v.isConnected) return window.removeEventListener('sudo:changed', onRemote);
     if (!e.detail.some(x => x.store === 'ateliers' && x.id === at.id)) return;
