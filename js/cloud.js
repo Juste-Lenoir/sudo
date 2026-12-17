@@ -194,17 +194,19 @@ const bufToB64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/
 const withIds = list => (list || []).map(c => ({ ...c, id: b64uToBuf(c.id), type: c.type || 'public-key' }));
 
 // Le navigateur sait lire le JSON du serveur (WebAuthn niveau 3) ; sinon on le convertit à la main.
+// Sur Windows (PC sans Touch ID), on demande d'abord le QR code du téléphone plutôt que la clé USB.
+const avecTel = (r) => { if (/Windows/.test(navigator.userAgent)) r.hints = ['hybrid']; return r; };
 function creationOptions(o) {
-  if (typeof PublicKeyCredential !== 'undefined' && PublicKeyCredential.parseCreationOptionsFromJSON) return PublicKeyCredential.parseCreationOptionsFromJSON(o);
+  if (typeof PublicKeyCredential !== 'undefined' && PublicKeyCredential.parseCreationOptionsFromJSON) return avecTel(PublicKeyCredential.parseCreationOptionsFromJSON(o));
   const r = { ...o, challenge: b64uToBuf(o.challenge), user: { ...o.user, id: b64uToBuf(o.user.id) } };
   if (o.excludeCredentials?.length) r.excludeCredentials = withIds(o.excludeCredentials); else delete r.excludeCredentials;
-  return r;
+  return avecTel(r);
 }
 function requestOptions(o) {
-  if (typeof PublicKeyCredential !== 'undefined' && PublicKeyCredential.parseRequestOptionsFromJSON) return PublicKeyCredential.parseRequestOptionsFromJSON(o);
+  if (typeof PublicKeyCredential !== 'undefined' && PublicKeyCredential.parseRequestOptionsFromJSON) return avecTel(PublicKeyCredential.parseRequestOptionsFromJSON(o));
   const r = { ...o, challenge: b64uToBuf(o.challenge) };
   if (o.allowCredentials?.length) r.allowCredentials = withIds(o.allowCredentials); else delete r.allowCredentials;
-  return r;
+  return avecTel(r);
 }
 function credToJSON(c) {
   if (typeof c.toJSON === 'function') return c.toJSON();
