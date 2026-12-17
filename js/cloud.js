@@ -46,9 +46,9 @@ class Conn {
     try { r = await fetch(this.url + path, { method, headers: h, body }); }
     catch { throw Object.assign(new Error('Pas de connexion au serveur de synchronisation'), { offline: true }); }
     if (!r.ok) {
-      let msg = '';
-      try { const j = await r.json(); msg = j.msg || j.message || j.error_description || j.error || ''; } catch { /* rien */ }
-      throw Object.assign(new Error(frMsg(msg, r.status)), { status: r.status });
+      let msg = '', code = '';
+      try { const j = await r.json(); msg = j.msg || j.message || j.error_description || j.error || ''; code = typeof j.error_code === 'string' ? j.error_code : ''; } catch { /* rien */ }
+      throw Object.assign(new Error(frMsg(msg, r.status, code, path)), { status: r.status, code });
     }
     if (type === 'blob') return r.blob();
     const t = await r.text();
@@ -123,6 +123,34 @@ class Conn {
     return this.user;
   }
   async setPassword(password) { await this.req('/auth/v1/user', { method: 'PUT', body: { password } }); }
+
+  // ---- Passkeys (Touch ID, Face ID) : API bêta de Supabase Auth, appelée en REST comme le reste ----
+  // Trois temps : options (défi du serveur) → cérémonie du navigateur (biométrie) → vérification par le serveur.
+  // Aucun e-mail à donner pour se connecter : la passkey elle-même désigne le compte.
+  async signInPasskey() {
+    passkeyCheck();
+    const o = await this.raw('/auth/v1/passkeys/authentication/options', { method: 'POST', auth: false, body: { gotrue_meta_security: {} } });
+    const cred = await ceremonie(() => navigator.credentials.get({ publicKey: requestOptions(o.options) }), 'connexion');
+    const s = await this.raw('/auth/v1/passkeys/authentication/verify', { method: 'POST', auth: false, body: { challenge_id: o.challenge_id, credential: credToJSON(cred) } });
+    await this.setSession(s);
+    if (!s.user?.id) { // réponse sans utilisateur : on le lit une fois
+      const u = await this.req('/auth/v1/user');
+      await this.setSession({ ...s, user: u });
+    }
+    return this.user;
+  }
+  // Enregistre une passkey pour le compte connecté (compte avec e-mail : pas pour un invité).
+  async registerPasskey() {
+    passkeyCheck();
+    const o = await this.req('/auth/v1/passkeys/registration/options', { method: 'POST', body: {} });
+    const cred = await ceremonie(() => navigator.credentials.create({ publicKey: creationOptions(o.options) }), 'enregistrement');
+    return this.req('/auth/v1/passkeys/registration/verify', { method: 'POST', body: { challenge_id: o.challenge_id, credential: credToJSON(cred) } });
+  }
+  async listPasskeys() {
+    const r = await this.req('/auth/v1/passkeys');
+    return (Array.isArray(r) ? r : r?.passkeys || []).slice().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  }
+  deletePasskey(id) { return this.req('/auth/v1/passkeys/' + encodeURIComponent(id), { method: 'DELETE' }); }
   async signOut() {
     try { await this.req('/auth/v1/logout', { method: 'POST' }); } catch { /* hors ligne : on oublie quand même */ }
     await this.setSession(null);
@@ -149,8 +177,75 @@ class Conn {
   removeFile(path) { return this.req(`/storage/v1/object/sudo`, { method: 'DELETE', body: { prefixes: [path] } }); }
 }
 
-function frMsg(m, status) {
+// ---- WebAuthn : conversion des défis (base64url ⇄ binaire) et erreurs en français ----
+const PASSKEY_CODES = {
+  passkey_disabled: 'Les passkeys ne sont pas activées sur ton projet Supabase (Authentication → Passkeys, option bêta).',
+  too_many_passkeys: 'Tu as atteint le nombre maximum de passkeys : supprime-en une avant d’en ajouter.',
+  webauthn_credential_exists: 'Cet appareil a déjà une passkey enregistrée pour ce compte.',
+  webauthn_credential_not_found: 'Cette passkey n’est plus reconnue par le projet (supprimée ?). Supprime-la de ton trousseau et connecte-toi autrement.',
+  webauthn_challenge_not_found: 'Le délai est dépassé ou la demande a déjà servi : réessaie.',
+  webauthn_challenge_expired: 'Le délai est dépassé : réessaie.',
+  webauthn_verification_failed: 'La passkey n’a pas pu être vérifiée : réessaie, ou connecte-toi par e-mail.',
+  email_not_confirmed: 'Ce compte n’est pas encore confirmé : connecte-toi d’abord par e-mail.',
+  user_banned: 'Ce compte est bloqué.',
+};
+const b64uToBuf = s => { const t = String(s).replace(/-/g, '+').replace(/_/g, '/'); const b = atob(t + '='.repeat((4 - t.length % 4) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)).buffer; };
+const bufToB64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const withIds = list => (list || []).map(c => ({ ...c, id: b64uToBuf(c.id), type: c.type || 'public-key' }));
+
+// Le navigateur sait lire le JSON du serveur (WebAuthn niveau 3) ; sinon on le convertit à la main.
+function creationOptions(o) {
+  if (typeof PublicKeyCredential !== 'undefined' && PublicKeyCredential.parseCreationOptionsFromJSON) return PublicKeyCredential.parseCreationOptionsFromJSON(o);
+  const r = { ...o, challenge: b64uToBuf(o.challenge), user: { ...o.user, id: b64uToBuf(o.user.id) } };
+  if (o.excludeCredentials?.length) r.excludeCredentials = withIds(o.excludeCredentials); else delete r.excludeCredentials;
+  return r;
+}
+function requestOptions(o) {
+  if (typeof PublicKeyCredential !== 'undefined' && PublicKeyCredential.parseRequestOptionsFromJSON) return PublicKeyCredential.parseRequestOptionsFromJSON(o);
+  const r = { ...o, challenge: b64uToBuf(o.challenge) };
+  if (o.allowCredentials?.length) r.allowCredentials = withIds(o.allowCredentials); else delete r.allowCredentials;
+  return r;
+}
+function credToJSON(c) {
+  if (typeof c.toJSON === 'function') return c.toJSON();
+  const r = c.response, out = { id: c.id, rawId: c.id, type: 'public-key', clientExtensionResults: c.getClientExtensionResults?.() || {}, response: { clientDataJSON: bufToB64u(r.clientDataJSON) } };
+  if (c.authenticatorAttachment) out.authenticatorAttachment = c.authenticatorAttachment;
+  if (r.attestationObject) { // enregistrement
+    out.response.attestationObject = bufToB64u(r.attestationObject);
+    if (r.getTransports) out.response.transports = r.getTransports();
+  } else { // connexion
+    Object.assign(out.response, { authenticatorData: bufToB64u(r.authenticatorData), signature: bufToB64u(r.signature) });
+    if (r.userHandle) out.response.userHandle = bufToB64u(r.userHandle);
+  }
+  return out;
+}
+
+export const passkeysSupported = () => !!(window.isSecureContext && window.PublicKeyCredential && navigator.credentials?.create && navigator.credentials?.get);
+function passkeyCheck() {
+  if (!window.isSecureContext) throw new Error('Les passkeys demandent une connexion sécurisée (adresse en https://).');
+  if (!passkeysSupported()) throw new Error('Ce navigateur ne gère pas les passkeys (Touch ID / Face ID). Utilise un Safari, Chrome ou Edge récent.');
+}
+// La cérémonie du navigateur : Touch ID / Face ID s'affiche ici. Refus, annulation ou délai → message clair.
+async function ceremonie(run, quoi) {
+  let cred;
+  try { cred = await run(); }
+  catch (e) {
+    const n = e?.name;
+    const msg = n === 'NotAllowedError' || n === 'AbortError' ? (quoi === 'connexion' ? 'Connexion annulée (ou délai dépassé).' : 'Enregistrement annulé (ou délai dépassé).')
+      : n === 'InvalidStateError' ? PASSKEY_CODES.webauthn_credential_exists
+      : n === 'SecurityError' ? 'Cette adresse ne correspond pas à celle déclarée dans Supabase (Authentication → Passkeys → Relying Party ID et origines).'
+      : n === 'NotSupportedError' ? 'Cet appareil ou ce navigateur ne gère pas ce type de passkey.'
+      : 'La passkey n’a pas pu être utilisée' + (e?.message ? ' (' + e.message + ')' : '') + '.';
+    throw Object.assign(new Error(msg), { cancelled: n === 'NotAllowedError' || n === 'AbortError' });
+  }
+  if (!cred) throw Object.assign(new Error(quoi === 'connexion' ? 'Connexion annulée.' : 'Enregistrement annulé.'), { cancelled: true });
+  return cred;
+}
+
+function frMsg(m, status, code = '', path = '') {
   const s = String(m || '');
+  if (PASSKEY_CODES[code]) return PASSKEY_CODES[code];
+  if (/^\/auth\/v1\/passkeys/.test(path) && (status === 404 || status === 405 || status === 501)) return PASSKEY_CODES.passkey_disabled;
   if (/rate limit|too many|security purposes/i.test(s)) return 'Trop de demandes : attends quelques minutes (limite d’envoi d’e-mails de Supabase).';
   if (/invalid login credentials/i.test(s)) return 'E-mail ou mot de passe incorrect.';
   if (/password should be|weak/i.test(s)) return 'Mot de passe trop faible : au moins 8 caractères, avec lettres et chiffres.';

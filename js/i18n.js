@@ -49,6 +49,9 @@ const PATTERNS = [
   [/on emprunte (\d+) bits? à la partie hôte/g, 'we borrow $1 bits from the host part'],
   [/(\d+) jours avant/g, '$1 days before'],
   [/il y a (\d+) min/g, '$1 min ago'],
+  [/Ajoutée le /g, 'Added on '],
+  [/Utilisée /g, 'Used '],
+  [/^La passkey n['’]a pas pu être utilisée( \(.+\))?\.$/, 'The passkey could not be used$1.'],
   [/Pas encore de données : /g, 'No data yet: '],
 ];
 function tr(s) {
