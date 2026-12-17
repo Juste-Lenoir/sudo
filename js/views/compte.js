@@ -15,6 +15,7 @@ async function loginWithLink(link) {
   return c.verifyLink(link);
 }
 import { dbAll } from '../store.js';
+import { passkeysSupported } from '../cloud.js';
 import { $, esc, icon, toast, copy, paintIcons } from '../ui.js';
 
 const SITE = location.origin + location.pathname;
@@ -78,6 +79,14 @@ export async function compteView(v) {
       <div class="card stack">
         <label class="row" style="cursor:pointer;align-items:flex-start"><span class="grow"><strong>Partager mes clés d’IA entre mes appareils</strong><span class="small muted" style="display:block;margin-top:4px">Entre en une fois tes clés Gemini, Groq… et retrouve-les sur l’iPhone : la bascule vers une autre IA y marche alors comme sur le Mac. Les clés sont rangées dans ton compte privé, jamais partagées dans un groupe. À activer sur l’appareil qui a toutes les clés.</span></span><span class="switch"><input type="checkbox" data-sharekeys ${keysShared() ? 'checked' : ''} aria-label="Partager mes clés d’IA"><span></span></span></label>
       </div>
+      <div class="card stack" data-pkcard>
+        <h2 style="margin:0">Touch ID / Face ID</h2>
+        <p class="small muted" style="margin:0">Connecte-toi d’un geste, sans e-mail ni mot de passe : Touch ID sur Mac, Face ID sur iPhone. Active-le une fois sur chaque appareil. L’e-mail et le mot de passe restent disponibles en secours.</p>
+        <div class="stack" data-pklist style="gap:8px"><p class="small muted" style="margin:0">Chargement…</p></div>
+        ${passkeysSupported() ? '' : '<p class="small" style="margin:0;color:var(--hint)">Ce navigateur ne gère pas les passkeys. Utilise un Safari, Chrome ou Edge récent, sur une adresse en https://.</p>'}
+        <button class="btn" data-pkadd style="align-self:flex-start">${icon('key')}Activer Touch ID / Face ID</button>
+        <div class="small" data-pkerr style="color:var(--err)"></div>
+      </div>
       <form class="card stack" data-pwform>
         <h2 style="margin:0">Mot de passe sudo</h2>
         <p class="small muted" style="margin:0">Pour connecter tes autres appareils <b>sans e-mail</b> : choisis un mot de passe ici, puis sur l’autre appareil, connecte-toi avec ${esc(user.email)} et ce mot de passe.</p>
@@ -90,9 +99,11 @@ export async function compteView(v) {
       : cfg ? `
       <div class="card stack" data-login>
         <h2 style="margin:0">Connexion</h2>
+        <button class="btn primary big" data-passkey>${icon('key')}Se connecter avec Touch ID / Face ID</button>
+        <div class="small muted" style="text-align:center">ou avec ton e-mail</div>
         <label class="field">Ton e-mail<input class="input" type="email" data-email autocomplete="username" placeholder="toi@exemple.fr"></label>
         <label class="field">Mot de passe sudo<input class="input" type="password" data-pw autocomplete="current-password" placeholder="ton mot de passe sudo"></label>
-        <button class="btn primary" data-pwlogin>Se connecter</button>
+        <button class="btn" data-pwlogin>Se connecter</button>
         <p class="small muted" style="margin:0">Pas encore de mot de passe (premier appareil) ? Reçois plutôt un lien par e-mail, puis choisis ton mot de passe une fois connecté.</p>
         <button class="btn" data-send>Recevoir l’e-mail de connexion</button>
         <div class="stack" data-codebox hidden>
@@ -184,6 +195,44 @@ export async function compteView(v) {
     btn.disabled = true; err.textContent = '';
     try { await c.signInPassword(em, pw); toast('Connecté : synchronisation en cours'); await syncNow(); compteView(v); }
     catch (x) { err.textContent = x.message; btn.disabled = false; }
+  });
+  $('[data-passkey]', v)?.addEventListener('click', async e => {
+    const btn = e.currentTarget, err = $('[data-err]', v);
+    btn.disabled = true; err.textContent = '';
+    try { await c.signInPasskey(); toast('Connecté : synchronisation en cours'); await syncNow(); compteView(v); }
+    catch (x) { err.textContent = x.message; btn.disabled = false; }
+  });
+
+  // Mes passkeys : liste, ajout, suppression.
+  const pkBox = $('[data-pklist]', v), pkErr = $('[data-pkerr]', v);
+  const pkDate = iso => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+  async function loadPasskeys() {
+    if (!pkBox) return;
+    try {
+      const list = await c.listPasskeys();
+      pkBox.innerHTML = list.length ? `<div class="list">${list.map(p => `<div class="item"><div class="grow" style="min-width:0"><div class="t">${esc(p.friendly_name || 'Passkey')}</div>
+        <div class="s">Ajoutée le ${esc(pkDate(p.created_at))} · ${p.last_used_at ? 'Utilisée ' + fmtAgo(Date.parse(p.last_used_at)) : 'Jamais utilisée'}</div></div>
+        <button class="icon-btn" data-pkdel="${esc(p.id)}" aria-label="Supprimer cette passkey">${icon('trash')}</button></div>`).join('')}</div>`
+        : '<p class="small muted" style="margin:0">Aucune passkey pour l’instant.</p>';
+      paintIcons(pkBox);
+    } catch (x) { pkBox.innerHTML = `<p class="small muted" style="margin:0">${esc(x.message)}</p>`; }
+  }
+  if (pkBox) {
+    pkBox.onclick = async e => {
+      const b = e.target.closest('[data-pkdel]');
+      if (!b || !confirm('Supprimer cette passkey ? Elle ne pourra plus servir à te connecter (supprime-la aussi de ton trousseau si tu veux).')) return;
+      b.disabled = true; pkErr.textContent = '';
+      try { await c.deletePasskey(b.dataset.pkdel); toast('Passkey supprimée'); await loadPasskeys(); }
+      catch (x) { pkErr.textContent = x.message; b.disabled = false; }
+    };
+    loadPasskeys();
+  }
+  $('[data-pkadd]', v)?.addEventListener('click', async e => {
+    const btn = e.currentTarget;
+    btn.disabled = true; pkErr.textContent = '';
+    try { await c.registerPasskey(); toast('Touch ID / Face ID activé sur cet appareil'); await loadPasskeys(); }
+    catch (x) { pkErr.textContent = x.message; }
+    btn.disabled = false;
   });
   $('[data-sharekeys]', v)?.addEventListener('change', async e => {
     await setShareKeys(e.target.checked);
